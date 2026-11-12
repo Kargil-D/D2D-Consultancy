@@ -349,10 +349,12 @@ export const leadsApi = {
     if (query.search) params.set("search", String(query.search));
     if (query.page) params.set("page", String(query.page));
     if (query.pageSize) params.set("pageSize", String(query.pageSize));
-    const { source, status, assignedToId } = query.filter ?? {};
-    if (typeof source === "string") params.set("source", source);
-    if (typeof status === "string") params.set("status", status);
-    if (typeof assignedToId === "string") params.set("assignedToId", assignedToId);
+    // Column filters — empty values are skipped, so an unset filter never reaches the API.
+    const filterKeys = ["source", "status", "assignedToId", "destinationId", "leadType", "createdFrom", "createdTo", "travelFrom", "travelTo"];
+    for (const key of filterKeys) {
+      const value = query.filter?.[key];
+      if (typeof value === "string" && value) params.set(key, value);
+    }
     const res = await adminFetch(`/api/admin/leads?${params.toString()}`);
     return (await res.json()) as ApiResponse<Paginated<AdminLead>>;
   },
@@ -1087,7 +1089,8 @@ export const rosterApi = {
     return (await res.json()) as ApiResponse<AdminMyRoster>;
   },
   /** Self-mark — always your own roster, never a picker. status: null clears the day back to unmarked. */
-  markMine: async (date: string, status: RosterStatus | null): Promise<ApiResponse<boolean>> => {
+  /** Self-marking: Present/Absent only — LOP and Holiday are set by Admin (the API rejects anything else). */
+  markMine: async (date: string, status: "Present" | "Absent" | null): Promise<ApiResponse<boolean>> => {
     const res = await adminFetch(`/api/roster/me`, {
       method: "PUT",
       body: JSON.stringify({ date, status }),

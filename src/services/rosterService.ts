@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { ApiError } from "@/lib/apiError";
 import type { RosterStatus } from "@/generated/prisma/client";
 
 function monthRange(year: number, month: number) {
@@ -45,14 +46,18 @@ export async function getRosterGrid(year: number, month: number, filter: RosterG
 
   const rows = employees.map((emp) => {
     const days = byEmployee.get(emp.id) ?? {};
-    const presentCount = Object.values(days).filter((s) => s === "Present").length;
-    const absentCount = Object.values(days).filter((s) => s === "Absent").length;
-    return { ...emp, days, presentCount, absentCount };
+    const count = (status: RosterStatus) => Object.values(days).filter((s) => s === status).length;
+    return { ...emp, days, presentCount: count("Present"), absentCount: count("Absent"), lopCount: count("LOP"), holidayCount: count("Holiday") };
   });
 
   const summary = rows.reduce(
-    (acc, r) => ({ present: acc.present + r.presentCount, absent: acc.absent + r.absentCount }),
-    { present: 0, absent: 0 },
+    (acc, r) => ({
+      present: acc.present + r.presentCount,
+      absent: acc.absent + r.absentCount,
+      lop: acc.lop + r.lopCount,
+      holiday: acc.holiday + r.holidayCount,
+    }),
+    { present: 0, absent: 0, lop: 0, holiday: 0 },
   );
 
   return { year, month, daysInMonth, employees: rows, summary };
@@ -70,6 +75,19 @@ export async function markRosterEntry(employeeId: string, date: string, status: 
     update: { status, markedBy },
     create: { employeeId, date: day, status, markedBy },
   });
+}
+
+/** Statuses only Admin sets — an employee's self-marking can't overwrite or clear them. */
+const ADMIN_ONLY_STATUSES: RosterStatus[] = ["LOP", "Holiday"];
+
+/** "My Roster" self-mark: same as markRosterEntry, but refuses to touch a day Admin marked LOP or Holiday. */
+export async function markOwnRosterEntry(employeeId: string, date: string, status: "Present" | "Absent" | null, markedBy: string) {
+  const day = new Date(`${date}T00:00:00.000Z`);
+  const existing = await prisma.rosterEntry.findUnique({ where: { employeeId_date: { employeeId, date: day } }, select: { status: true } });
+  if (existing && ADMIN_ONLY_STATUSES.includes(existing.status)) {
+    throw new ApiError(403, `This day is marked ${existing.status === "LOP" ? "LOP" : "Holiday"} by Admin — ask Admin to change it`);
+  }
+  return markRosterEntry(employeeId, date, status, markedBy);
 }
 
 /** Marks the same status for many employees on one day at once — the "Mark all Present today" quick action. */

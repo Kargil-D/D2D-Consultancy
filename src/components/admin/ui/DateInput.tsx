@@ -28,7 +28,8 @@ const MONTHS_SHORT = [
 ];
 const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
-const POPOVER_WIDTH = 256;
+/** Wide enough for the month + year selects ("September" + "2026") between the two arrows. */
+const POPOVER_WIDTH = 280;
 /** Rough calendar height (header + weekday row + up to 6 day rows) — used only to decide
  * whether to flip the popover above the trigger before its real height is known. */
 const POPOVER_HEIGHT_ESTIMATE = 340;
@@ -170,6 +171,25 @@ export default function DateInput({
     if (!maxMonth || candidate <= maxMonth) setView(candidate);
   };
 
+  // Month/year jump — so a far-off date (a date of birth decades back) is two picks, not
+  // hundreds of arrow clicks. Without min/max the range is 100 years back to 10 years ahead.
+  const firstYear = minMonth ? minMonth.getFullYear() : today.getFullYear() - 100;
+  const lastYear = maxMonth ? maxMonth.getFullYear() : today.getFullYear() + 10;
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
+  const monthAllowed = (year: number, month: number) => {
+    const candidate = new Date(year, month, 1);
+    return (!minMonth || candidate >= minMonth) && (!maxMonth || candidate <= maxMonth);
+  };
+  /** Jumps to a month/year, clamped into [min, max] (e.g. picking a year whose current month is past `max`). */
+  const jumpTo = (year: number, month: number) => {
+    let candidate = new Date(year, month, 1);
+    if (minMonth && candidate < minMonth) candidate = minMonth;
+    if (maxMonth && candidate > maxMonth) candidate = maxMonth;
+    setView(candidate);
+  };
+  const jumpSelectCls =
+    "rounded-md border border-slate-200 bg-white px-1.5 py-1 text-sm font-bold text-slate-900 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer";
+
   return (
     <div ref={containerRef} className="relative">
       <div
@@ -233,8 +253,31 @@ export default function DateInput({
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="text-sm font-bold text-slate-900">
-                {MONTHS[view.getMonth()]} {view.getFullYear()}
+              <div className="flex items-center gap-1">
+                <select
+                  value={view.getMonth()}
+                  onChange={(e) => jumpTo(view.getFullYear(), Number(e.target.value))}
+                  className={jumpSelectCls}
+                  aria-label="Month"
+                >
+                  {MONTHS.map((name, i) => (
+                    <option key={name} value={i} disabled={!monthAllowed(view.getFullYear(), i)}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={view.getFullYear()}
+                  onChange={(e) => jumpTo(Number(e.target.value), view.getMonth())}
+                  className={jumpSelectCls}
+                  aria-label="Year"
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
               </div>
               <button
                 type="button"

@@ -8,7 +8,8 @@ import UserSearchSelect from "@/components/admin/ui/UserSearchSelect";
 import DateInput from "@/components/admin/ui/DateInput";
 import { useToast } from "@/components/admin/ui/Toast";
 import { destinationsApi, leadsApi, salesUsersApi } from "@/lib/adminApi";
-import type { AdminDestination, AdminLead, AdminSalesUser, LeadSource } from "@/types/admin";
+import { LEAD_TYPES, LEAD_TYPE_LABELS } from "@/components/admin/lead/LeadTypeBadge";
+import type { AdminDestination, AdminLead, AdminSalesUser, LeadSource, LeadType } from "@/types/admin";
 
 interface LeadFormProps {
   id?: string;
@@ -16,7 +17,12 @@ interface LeadFormProps {
 
 const SOURCES: LeadSource[] = ["Website", "MetaAds", "GoogleAds", "SEO", "WhatsApp", "Referral", "Manual"];
 
+/** Today, or an instant's day, as yyyy-mm-dd in India time — the Lead Creation Date picker's format. */
+const istDay = (d: Date = new Date()) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 const emptyForm = (): Partial<AdminLead> => ({
+  createdDate: istDay(),
+  leadType: null,
   customerName: "",
   mobile: "",
   email: "",
@@ -55,6 +61,7 @@ export default function LeadForm({ id }: LeadFormProps) {
         setForm({
           ...res.data,
           travelDate: res.data.travelDate ? res.data.travelDate.slice(0, 10) : "",
+          createdDate: istDay(new Date(res.data.createdDate)),
         });
       } else {
         notify(res.message || "Unable to load lead", "error");
@@ -142,10 +149,29 @@ export default function LeadForm({ id }: LeadFormProps) {
           <Field label="Travel Date">
             <DateInput value={form.travelDate} onChange={(iso) => onChange({ travelDate: iso })} />
           </Field>
+          <Field label="Lead Creation Date" hint="When the enquiry came in — back-date it if it was received earlier">
+            <DateInput
+              value={form.createdDate}
+              onChange={(iso) => onChange({ createdDate: iso || istDay() })}
+              max={istDay()}
+            />
+          </Field>
           <Field label="Source" required>
             <select className={selectCls} value={form.source ?? "Manual"} onChange={(e) => onChange({ source: e.target.value as LeadSource })}>
               {SOURCES.map((s) => (
                 <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Lead Type">
+            <select
+              className={selectCls}
+              value={form.leadType ?? ""}
+              onChange={(e) => onChange({ leadType: (e.target.value || null) as LeadType | null })}
+            >
+              <option value="">Select</option>
+              {LEAD_TYPES.map((t) => (
+                <option key={t} value={t}>{LEAD_TYPE_LABELS[t]}</option>
               ))}
             </select>
           </Field>

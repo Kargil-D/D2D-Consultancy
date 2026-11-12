@@ -17,12 +17,15 @@ const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Cycles Unmarked -> Present -> Absent -> Unmarked on each click. */
-function nextStatus(current: RosterStatus | undefined): RosterStatus | null {
+/** Cycles Unmarked -> Present -> Absent -> Unmarked on each click (self-marking never sets LOP/Holiday). */
+function nextStatus(current: RosterStatus | undefined): "Present" | "Absent" | null {
   if (current === undefined) return "Present";
   if (current === "Present") return "Absent";
   return null;
 }
+
+/** Set by Admin only — shown, but locked on the employee's own calendar. */
+const isAdminOnly = (s: RosterStatus | undefined) => s === "LOP" || s === "Holiday";
 
 export default function MyRosterPage() {
   const { notify } = useToast();
@@ -67,6 +70,10 @@ export default function MyRosterPage() {
     if (new Date(year, month - 1, day).getDay() === 0) return; // Sunday is Weekly Off, not self-markable
     const key = `${year}-${pad2(month)}-${pad2(day)}`;
     const current = roster.days[key];
+    if (isAdminOnly(current)) {
+      notify(`This day is marked ${current === "LOP" ? "LOP" : "Holiday"} by Admin — ask Admin to change it`, "info");
+      return;
+    }
     const next = nextStatus(current);
 
     // Optimistic update so clicking feels instant.
@@ -99,17 +106,22 @@ export default function MyRosterPage() {
     return roster?.days[dateKey(day)] ?? "Unmarked";
   };
 
-  const presentCount = roster ? Object.values(roster.days).filter((s) => s === "Present").length : 0;
-  const absentCount = roster ? Object.values(roster.days).filter((s) => s === "Absent").length : 0;
-  const totalMarked = presentCount + absentCount;
-  const pct = totalMarked > 0 ? Math.round((presentCount / totalMarked) * 100) : null;
+  const count = (s: RosterStatus) => (roster ? Object.values(roster.days).filter((v) => v === s).length : 0);
+  const presentCount = count("Present");
+  const absentCount = count("Absent");
+  const lopCount = count("LOP");
+  const holidayCount = count("Holiday");
+  // Holidays aren't working days, so they're left out; LOP counts as a day not attended.
+  const workingDayMarks = presentCount + absentCount + lopCount;
+  const pct = workingDayMarks > 0 ? Math.round((presentCount / workingDayMarks) * 100) : null;
 
-  // Longest current streak of consecutive Present days up through today (or month end).
+  // Longest current streak of consecutive Present days up through today (or month end) —
+  // Sundays and holidays are skipped rather than breaking it.
   let streak = 0;
   if (roster) {
     const cutoff = year === now.getFullYear() && month === now.getMonth() + 1 ? now.getDate() : daysInMonth;
     for (let d = cutoff; d >= 1; d -= 1) {
-      if (isWeekend(d)) continue;
+      if (isWeekend(d) || roster.days[dateKey(d)] === "Holiday") continue;
       if (roster.days[dateKey(d)] === "Present") streak += 1;
       else break;
     }
@@ -119,6 +131,8 @@ export default function MyRosterPage() {
   const variantCls: Record<string, string> = {
     Present: "bg-emerald-500 text-white shadow-sm",
     Absent: "bg-rose-500 text-white shadow-sm",
+    LOP: "bg-orange-500 text-white shadow-sm",
+    Holiday: "bg-violet-500 text-white shadow-sm",
     Weekend: "bg-slate-50 text-slate-300",
     Unmarked: "bg-slate-100 text-slate-400",
   };
@@ -157,38 +171,51 @@ export default function MyRosterPage() {
               {days.map((d) => {
                 const s = statusOf(d);
                 const locked = s === "Weekend";
+                const adminSet = s === "LOP" || s === "Holiday";
                 return (
                   <button
                     type="button"
                     key={d}
                     onClick={() => cellClick(d)}
                     disabled={locked}
-                    title={locked ? "Sunday — Weekly Off" : `Click to cycle: Unmarked → Present → Absent`}
-                    className={`${CELL_BASE} ${variantCls[s]} ${isToday(d) ? "ring-2 ring-blue-400 ring-offset-1" : ""} ${locked ? "cursor-default" : "cursor-pointer hover:opacity-90 active:scale-95"}`}
+                    title={
+                      locked
+                        ? "Sunday — Weekly Off"
+                        : adminSet
+                          ? `${s === "LOP" ? "LOP (loss of pay)" : "Holiday"} — set by Admin`
+                          : `Click to cycle: Unmarked → Present → Absent`
+                    }
+                    className={`${CELL_BASE} ${variantCls[s]} ${isToday(d) ? "ring-2 ring-blue-400 ring-offset-1" : ""} ${locked || adminSet ? "cursor-default" : "cursor-pointer hover:opacity-90 active:scale-95"}`}
                   >
                     <span>{d}</span>
                     {s === "Present" && <CheckCircle2 className="w-3 h-3 mt-0.5" />}
                     {s === "Absent" && <XCircle className="w-3 h-3 mt-0.5" />}
+                    {s === "LOP" && <span className="text-[9px] font-bold leading-none mt-0.5">LOP</span>}
+                    {s === "Holiday" && <span className="text-[9px] font-bold leading-none mt-0.5">HOL</span>}
                   </button>
                 );
               })}
             </div>
             {loading && <p className="text-center text-sm text-slate-500 mt-4">Loading…</p>}
 
-            <div className="flex items-center gap-4 mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500">
+            <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> Present</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-rose-500 inline-block" /> Absent</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-orange-500 inline-block" /> LOP</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-violet-500 inline-block" /> Holiday</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-100 inline-block" /> Unmarked</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-50 border border-slate-200 inline-block" /> Sunday (Weekly Off)</span>
             </div>
-            <p className="text-xs text-slate-400 mt-3">Click any day (except Sunday) to cycle through Unmarked → Present → Absent. Admin can still adjust your attendance from Roster Management.</p>
+            <p className="text-xs text-slate-400 mt-3">Click any day (except Sunday) to cycle through Unmarked → Present → Absent. LOP and Holiday days are set by Admin and can only be changed from Roster Management.</p>
           </div>
 
           <div className="space-y-4">
             <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-5">
               <div className="text-xs font-semibold uppercase tracking-wider text-white/80">Attendance this month</div>
               <div className="text-4xl font-bold mt-1">{pct !== null ? `${pct}%` : "—"}</div>
-              <div className="text-xs text-white/80 mt-1">{presentCount} present · {absentCount} absent</div>
+              <div className="text-xs text-white/80 mt-1">
+                {presentCount} present · {absentCount} absent{lopCount ? ` · ${lopCount} LOP` : ""}{holidayCount ? ` · ${holidayCount} holiday${holidayCount === 1 ? "" : "s"}` : ""}
+              </div>
             </div>
             <div className="rounded-2xl bg-white border border-slate-200 p-5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">

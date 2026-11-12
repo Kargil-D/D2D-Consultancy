@@ -71,7 +71,8 @@ export async function getBoardData(date: string = todayStr()) {
   });
 
   const workingToday = employees.filter((e) => e.rosterStatus === "Present").length;
-  const onLeaveToday = employees.filter((e) => e.rosterStatus === "Absent").length;
+  // Absent, LOP and Holiday all mean "not working today" (auto-assignment only ever picks Present).
+  const onLeaveToday = employees.filter((e) => e.rosterStatus !== null && e.rosterStatus !== "Present").length;
 
   // Round robin: whoever received the oldest "most recent assignment" goes next.
   const lastAssignedAt = new Map<string, Date>();

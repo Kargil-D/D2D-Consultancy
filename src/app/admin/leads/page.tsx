@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Edit, Eye, Trash2 } from "lucide-react";
+import { Plus, Edit, Eye, Trash2, X } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import SheetSyncButtons from "@/components/admin/SheetSyncButtons";
 import Breadcrumb from "@/components/admin/ui/Breadcrumb";
@@ -11,10 +11,12 @@ import Pagination from "@/components/admin/ui/Pagination";
 import ConfirmModal from "@/components/admin/ui/ConfirmModal";
 import { useToast } from "@/components/admin/ui/Toast";
 import { LeadStatusBadge } from "@/components/admin/lead/LeadStatusBadge";
+import { LEAD_TYPES, LEAD_TYPE_LABELS, LeadTypeBadge } from "@/components/admin/lead/LeadTypeBadge";
+import DateRangeFilter, { EMPTY_DATE_RANGE, resolveDateRange, type DateRangeValue } from "@/components/admin/ui/DateRangeFilter";
 import { useAuth } from "@/contexts/AuthContext";
-import { leadsApi, salesUsersApi } from "@/lib/adminApi";
+import { destinationsApi, leadsApi, salesUsersApi } from "@/lib/adminApi";
 import { trackingCode } from "@/lib/idCodes";
-import type { AdminLead, AdminSalesUser, LeadSource, LeadStatus } from "@/types/admin";
+import type { AdminLead, AdminOption, AdminSalesUser, LeadSource, LeadStatus } from "@/types/admin";
 
 const PAGE_SIZE = 10;
 
@@ -32,6 +34,11 @@ export default function LeadsAdminPage() {
   const [source, setSource] = useState("");
   const [status, setStatus] = useState("");
   const [assignedToId, setAssignedToId] = useState("");
+  const [destinationId, setDestinationId] = useState("");
+  const [leadType, setLeadType] = useState("");
+  const [created, setCreated] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
+  const [travel, setTravel] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
+  const [destinations, setDestinations] = useState<AdminOption[]>([]);
   const [salesUsers, setSalesUsers] = useState<AdminSalesUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
@@ -41,16 +48,31 @@ export default function LeadsAdminPage() {
     salesUsersApi.list().then((res) => {
       if (res.success) setSalesUsers(res.data);
     });
+    destinationsApi.options().then((res) => {
+      if (res.success) setDestinations(res.data);
+    });
   }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
+      const createdRange = resolveDateRange(created);
+      const travelRange = resolveDateRange(travel);
       const res = await leadsApi.list({
         search,
         page,
         pageSize: PAGE_SIZE,
-        filter: { source, status, assignedToId },
+        filter: {
+          source,
+          status,
+          assignedToId,
+          destinationId,
+          leadType,
+          createdFrom: createdRange.from,
+          createdTo: createdRange.to,
+          travelFrom: travelRange.from,
+          travelTo: travelRange.to,
+        },
       });
       if (res.success) {
         setRows(res.data.items);
@@ -63,7 +85,25 @@ export default function LeadsAdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, page, source, status, assignedToId, notify]);
+  }, [search, page, source, status, assignedToId, destinationId, leadType, created, travel, notify]);
+
+  /** Any filter change goes back to page 1, so results never land on an out-of-range page. */
+  const withPageReset = <T,>(setter: (v: T) => void) => (v: T) => {
+    setPage(1);
+    setter(v);
+  };
+  const hasFilters = !!(search || source || status || assignedToId || destinationId || leadType || created.preset || travel.preset);
+  const clearFilters = () => {
+    setPage(1);
+    setSearch("");
+    setSource("");
+    setStatus("");
+    setAssignedToId("");
+    setDestinationId("");
+    setLeadType("");
+    setCreated(EMPTY_DATE_RANGE);
+    setTravel(EMPTY_DATE_RANGE);
+  };
 
   useEffect(() => {
     reload();
@@ -124,6 +164,13 @@ export default function LeadsAdminPage() {
       label: "Assigned",
       render: (r) => (r.assignedTo ? `${r.assignedTo.firstName} ${r.assignedTo.lastName}` : "—"),
     },
+    {
+      key: "createdDate",
+      label: "Created",
+      render: (r) =>
+        new Date(r.createdDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
+    },
+    { key: "leadType", label: "Lead Type", render: (r) => <LeadTypeBadge type={r.leadType} /> },
     { key: "status", label: "Status", render: (r) => <LeadStatusBadge status={r.status} /> },
     {
       key: "actions",
@@ -183,7 +230,35 @@ export default function LeadsAdminPage() {
         }}
         searchPlaceholder="Search by name, mobile, email, Tracking ID…"
         toolbar={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={destinationId}
+              onChange={(e) => withPageReset(setDestinationId)(e.target.value)}
+              className="px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white"
+              aria-label="Destination filter"
+            >
+              <option value="">All destinations</option>
+              {destinations.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <DateRangeFilter label="Travel date" value={travel} onChange={withPageReset(setTravel)} />
+            <DateRangeFilter label="Created" value={created} onChange={withPageReset(setCreated)} />
+            <select
+              value={leadType}
+              onChange={(e) => withPageReset(setLeadType)(e.target.value)}
+              className="px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white"
+              aria-label="Lead type filter"
+            >
+              <option value="">All lead types</option>
+              {LEAD_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {LEAD_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
             <select
               value={source}
               onChange={(e) => {
@@ -230,6 +305,15 @@ export default function LeadsAdminPage() {
                   </option>
                 ))}
               </select>
+            )}
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-3.5 h-3.5" /> Clear filters
+              </button>
             )}
           </div>
         }

@@ -359,7 +359,8 @@ export interface AdminPayslip {
 /* -------------------------------------------------------------------------- */
 /*  Roster (attendance) — Present/Absent per employee per day, no shift types  */
 /* -------------------------------------------------------------------------- */
-export type RosterStatus = "Present" | "Absent";
+/** LOP (loss of pay) and Holiday are Admin-only: employees can't self-mark or overwrite them. */
+export type RosterStatus = "Present" | "Absent" | "LOP" | "Holiday";
 
 export interface AdminRosterEmployeeRow {
   id: string;
@@ -371,6 +372,8 @@ export interface AdminRosterEmployeeRow {
   days: Record<string, RosterStatus>;
   presentCount: number;
   absentCount: number;
+  lopCount: number;
+  holidayCount: number;
 }
 
 export interface AdminRosterGrid {
@@ -378,7 +381,7 @@ export interface AdminRosterGrid {
   month: number;
   daysInMonth: number;
   employees: AdminRosterEmployeeRow[];
-  summary: { present: number; absent: number };
+  summary: { present: number; absent: number; lop: number; holiday: number };
 }
 
 export interface AdminMyRoster {
@@ -516,6 +519,8 @@ export interface AdminEnquiryConfig extends AuditColumns {
 /* -------------------------------------------------------------------------- */
 export type LeadSource = "Website" | "MetaAds" | "GoogleAds" | "SEO" | "WhatsApp" | "Referral" | "Manual";
 export type LeadStatus = "New" | "Contacted" | "FollowUp" | "QuotationSent" | "PaymentPending" | "Won" | "Lost";
+/** Staff-set label on a lead — separate from LeadStatus and never changed automatically. */
+export type LeadType = "Hot" | "Warm" | "Cold" | "QuotationSent" | "Won";
 
 export interface AdminLeadActivity {
   id: string;
@@ -542,6 +547,7 @@ export interface AdminLead {
   assignedTo?: AdminSalesUser | null;
   remarks?: string | null;
   status: LeadStatus;
+  leadType?: LeadType | null;
   activities?: AdminLeadActivity[];
   /** Customer-visible Bookings converted from this lead's quotation(s) — see /api/customer/vacations. */
   bookings?: { id: string; status: BookingStatus }[];
@@ -568,7 +574,7 @@ export interface AdminLeadBoardEmployee {
   fullName: string;
   employeeCode: string;
   designation: string;
-  rosterStatus: "Present" | "Absent" | null;
+  rosterStatus: RosterStatus | null;
   assignedLeads: number;
   completedLeads: number;
   pendingLeads: number;

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { listLeads, createLead } from "@/services/leadService";
-import { LeadCreateSchema } from "@/lib/validation/lead";
+import { ZodError } from "zod";
+import { listLeads, createLead, resolveLeadCreatedDate, leadColumnFilter } from "@/services/leadService";
+import { LeadCreateSchema, LeadListFilterSchema } from "@/lib/validation/lead";
+import type { Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/apiError";
 import { requireModuleAccess, toViewer } from "@/lib/permissions";
 
@@ -16,9 +18,18 @@ export async function GET(req: NextRequest) {
     const status = url.searchParams.get("status") ?? undefined;
     const assignedToId = url.searchParams.get("assignedToId") ?? undefined;
 
-    const filter: Record<string, unknown> = {};
-    if (source) filter.source = source;
-    if (status) filter.status = status;
+    const columns = LeadListFilterSchema.parse({
+      destinationId: url.searchParams.get("destinationId"),
+      leadType: url.searchParams.get("leadType"),
+      createdFrom: url.searchParams.get("createdFrom"),
+      createdTo: url.searchParams.get("createdTo"),
+      travelFrom: url.searchParams.get("travelFrom"),
+      travelTo: url.searchParams.get("travelTo"),
+    });
+
+    const filter: Prisma.LeadWhereInput = { ...leadColumnFilter(columns) };
+    if (source) filter.source = source as Prisma.LeadWhereInput["source"];
+    if (status) filter.status = status as Prisma.LeadWhereInput["status"];
     // Non-admins are already scoped to their own records by listLeads — only Admin's explicit choice of assignee is honored here.
     if (viewer.isAdmin && assignedToId) filter.assignedToId = assignedToId;
 
@@ -26,6 +37,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, message: "OK", data });
   } catch (err) {
     if (err instanceof ApiError) return NextResponse.json({ success: false, message: err.message, data: null }, { status: err.statusCode });
+    if (err instanceof ZodError) return NextResponse.json({ success: false, message: err.issues[0]?.message ?? "Invalid filter", data: null }, { status: 400 });
     console.error("[/api/admin/leads] GET", err);
     return NextResponse.json({ success: false, message: "Internal error", data: null }, { status: 500 });
   }
@@ -41,7 +53,8 @@ export async function POST(req: NextRequest) {
     if (!viewer.isAdmin && parsed.assignedToId !== undefined && parsed.assignedToId !== viewer.id) {
       delete parsed.assignedToId;
     }
-    const created = await createLead(parsed);
+    const { createdDate, ...rest } = parsed;
+    const created = await createLead({ ...rest, createdDate: resolveLeadCreatedDate(createdDate) });
     return NextResponse.json({ success: true, message: "Created", data: created });
   } catch (err) {
     if (err instanceof ApiError) return NextResponse.json({ success: false, message: err.message, data: null }, { status: err.statusCode });

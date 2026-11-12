@@ -3,7 +3,7 @@ import { withApiHandler, ok } from "@/lib/apiHandler";
 import { ApiError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/auth";
 import { getEmployeeByUserId } from "@/services/employeeService";
-import { getMyRoster, markRosterEntry } from "@/services/rosterService";
+import { getMyRoster, markOwnRosterEntry } from "@/services/rosterService";
 import { RosterMarkSelfSchema } from "@/lib/validation/roster";
 
 export const runtime = "nodejs";
@@ -30,12 +30,12 @@ export const GET = withApiHandler("[/api/roster/me] GET", async (req) => {
   return ok(roster);
 });
 
-/** Self-mark: an employee sets their own Present/Absent (status: null clears it back to unmarked). The employee is always resolved from the session — this can never touch anyone else's roster. */
+/** Self-mark: an employee sets their own Present/Absent (status: null clears it back to unmarked). The employee is always resolved from the session — this can never touch anyone else's roster — and days Admin marked LOP or Holiday are refused. */
 export const PUT = withApiHandler("[/api/roster/me] PUT", async (req) => {
   const { user, employee } = await resolveOwnEmployee(req);
 
   const { date, status } = RosterMarkSelfSchema.parse(await req.json());
   const markedBy = `${user.firstName} ${user.lastName}`.trim() + " (self)";
-  await markRosterEntry(employee.id, date, status, markedBy);
+  await markOwnRosterEntry(employee.id, date, status, markedBy);
   return ok(true, status ? "Attendance marked" : "Attendance cleared");
 });

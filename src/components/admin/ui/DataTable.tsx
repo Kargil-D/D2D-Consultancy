@@ -36,7 +36,7 @@ export default function DataTable<T>({
 }: DataTableProps<T>) {
   return (
     <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 border-b border-slate-100">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 p-4 border-b border-slate-100">
         {onSearchChange && (
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -49,7 +49,8 @@ export default function DataTable<T>({
             />
           </div>
         )}
-        <div className="flex items-center gap-2 sm:ml-auto">{toolbar}</div>
+        {/* Wraps onto extra lines when a list has many filters, instead of overflowing the card. */}
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto min-w-0">{toolbar}</div>
       </div>
 
       <div className="overflow-x-auto">

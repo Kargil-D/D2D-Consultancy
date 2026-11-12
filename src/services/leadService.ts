@@ -71,6 +71,57 @@ export async function getLead(id: string) {
 }
 
 /** Creates a Lead. If no assignee was given (the common case — the public enquiry form and a blank "Assign to" on the admin form both omit it), auto-assigns it via round robin against today's Roster so it never sits unclaimed. */
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The India-time calendar day (yyyy-mm-dd) an instant falls on. */
+const istDay = (d: Date) => new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
+/**
+ * Turns the "Lead Creation Date" a user picked (a yyyy-mm-dd day) into the lead's createdDate timestamp:
+ * that day at the current India time of day, so leads entered the same day keep their natural order.
+ * Returns undefined when nothing should change — no day picked, or (on edit) the same day the lead
+ * already has, so re-saving a lead never shifts its original timestamp. Future days are rejected.
+ */
+export function resolveLeadCreatedDate(day: string | undefined, existing?: Date): Date | undefined {
+  if (!day) return undefined;
+  if (existing && istDay(existing) === day) return undefined;
+  const now = new Date();
+  if (day > istDay(now)) throw new ApiError(400, "Lead creation date can't be in the future");
+  const timeOfDay = (now.getTime() + IST_OFFSET_MS) % DAY_MS;
+  const stamped = new Date(Date.parse(`${day}T00:00:00Z`) - IST_OFFSET_MS + timeOfDay);
+  return stamped > now ? now : stamped;
+}
+
+/** Leads list column filters → a Prisma where-fragment. Date ranges are inclusive calendar days:
+ * Created is a real timestamp, so its days are India-time days; Travel Date is stored as a bare
+ * calendar day (UTC midnight), so it's compared as such. */
+export function leadColumnFilter(f: {
+  destinationId?: string;
+  leadType?: Prisma.LeadWhereInput["leadType"];
+  createdFrom?: string;
+  createdTo?: string;
+  travelFrom?: string;
+  travelTo?: string;
+}): Prisma.LeadWhereInput {
+  const where: Prisma.LeadWhereInput = {};
+  const utcMidnight = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  if (f.destinationId) where.destinationId = f.destinationId;
+  if (f.leadType) where.leadType = f.leadType;
+  if (f.createdFrom || f.createdTo) {
+    where.createdDate = {
+      ...(f.createdFrom && { gte: new Date(utcMidnight(f.createdFrom) - IST_OFFSET_MS) }),
+      ...(f.createdTo && { lt: new Date(utcMidnight(f.createdTo) - IST_OFFSET_MS + DAY_MS) }),
+    };
+  }
+  if (f.travelFrom || f.travelTo) {
+    where.travelDate = {
+      ...(f.travelFrom && { gte: new Date(utcMidnight(f.travelFrom)) }),
+      ...(f.travelTo && { lt: new Date(utcMidnight(f.travelTo) + DAY_MS) }),
+    };
+  }
+  return where;
+}
+
 export async function createLead(payload: Prisma.LeadUncheckedCreateInput) {
   const created = await prisma.lead.create({
     data: { ...payload, mobileNormalized: normalizeMobile(payload.mobile) },

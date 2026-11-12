@@ -18,18 +18,28 @@ const MONTH_NAMES = [
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Cycles Unmarked -> Present -> Absent -> Unmarked on each click. */
+/** Click order: Unmarked -> Present -> Absent -> LOP -> Holiday -> Unmarked. */
+const CYCLE: (RosterStatus | null)[] = [null, "Present", "Absent", "LOP", "Holiday"];
 function nextStatus(current: RosterStatus | undefined): RosterStatus | null {
-  if (current === undefined) return "Present";
-  if (current === "Present") return "Absent";
-  return null;
+  return CYCLE[(CYCLE.indexOf(current ?? null) + 1) % CYCLE.length];
 }
 
-const CELL_STYLES: Record<"Present" | "Absent" | "Unmarked" | "Weekend", string> = {
+/** Letter shown in the cell — LOP and Holiday would otherwise both read as "L"/"H" from the first char anyway, made explicit here. */
+const CELL_LETTER: Record<RosterStatus, string> = { Present: "P", Absent: "A", LOP: "L", Holiday: "H" };
+
+const CELL_STYLES: Record<RosterStatus | "Unmarked" | "Weekend", string> = {
   Present: "bg-emerald-500 text-white",
   Absent: "bg-rose-500 text-white",
+  LOP: "bg-orange-500 text-white",
+  Holiday: "bg-violet-500 text-white",
   Unmarked: "bg-slate-100 text-slate-300 hover:bg-slate-200",
   Weekend: "bg-slate-50 text-slate-300",
+};
+
+const STATUS_LABEL: Record<RosterStatus, string> = { Present: "Present", Absent: "Absent", LOP: "LOP (loss of pay)", Holiday: "Holiday" };
+
+const SUMMARY_KEY: Record<RosterStatus, "present" | "absent" | "lop" | "holiday"> = {
+  Present: "present", Absent: "absent", LOP: "lop", Holiday: "holiday",
 };
 
 export default function AdminRosterPage() {
@@ -92,14 +102,15 @@ export default function AdminRosterPage() {
           const nextDays = { ...e.days };
           if (next === null) delete nextDays[key];
           else nextDays[key] = next;
-          const presentCount = Object.values(nextDays).filter((s) => s === "Present").length;
-          const absentCount = Object.values(nextDays).filter((s) => s === "Absent").length;
-          return { ...e, days: nextDays, presentCount, absentCount };
+          const count = (s: RosterStatus) => Object.values(nextDays).filter((v) => v === s).length;
+          return { ...e, days: nextDays, presentCount: count("Present"), absentCount: count("Absent"), lopCount: count("LOP"), holidayCount: count("Holiday") };
         }),
-        summary: {
-          present: g.summary.present + (next === "Present" ? 1 : 0) - (current === "Present" ? 1 : 0),
-          absent: g.summary.absent + (next === "Absent" ? 1 : 0) - (current === "Absent" ? 1 : 0),
-        },
+        summary: (() => {
+          const s = { ...g.summary };
+          if (current) s[SUMMARY_KEY[current]] -= 1;
+          if (next) s[SUMMARY_KEY[next]] += 1;
+          return s;
+        })(),
       };
     });
 
@@ -125,15 +136,20 @@ export default function AdminRosterPage() {
 
   const exportCsv = () => {
     if (!grid) return;
-    const header = ["Employee Code", "Name", "Department", ...days.map((d) => String(d)), "Present", "Absent"];
-    const rows = grid.employees.map((e) => [
-      e.employeeCode,
-      e.fullName,
-      e.department || "—",
-      ...days.map((d) => e.days[dateKey(d)]?.[0] ?? ""),
-      String(e.presentCount),
-      String(e.absentCount),
-    ]);
+    const header = ["Employee Code", "Name", "Department", ...days.map((d) => String(d)), "Present", "Absent", "LOP", "Holiday"];
+    const rows = grid.employees.map((e) => {
+      const status = (d: number) => e.days[dateKey(d)];
+      return [
+        e.employeeCode,
+        e.fullName,
+        e.department || "—",
+        ...days.map((d) => (status(d) ? CELL_LETTER[status(d)] : "")),
+        String(e.presentCount),
+        String(e.absentCount),
+        String(e.lopCount),
+        String(e.holidayCount),
+      ];
+    });
     const csv = [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -145,8 +161,9 @@ export default function AdminRosterPage() {
   };
 
   const teamSize = grid?.employees.length ?? 0;
-  const totalMarks = (grid?.summary.present ?? 0) + (grid?.summary.absent ?? 0);
-  const attendancePct = totalMarks > 0 ? Math.round(((grid?.summary.present ?? 0) / totalMarks) * 100) : null;
+  // Holidays aren't working days, so they're left out; LOP counts as a day not attended.
+  const workingDayMarks = (grid?.summary.present ?? 0) + (grid?.summary.absent ?? 0) + (grid?.summary.lop ?? 0);
+  const attendancePct = workingDayMarks > 0 ? Math.round(((grid?.summary.present ?? 0) / workingDayMarks) * 100) : null;
 
   return (
     <AdminShell title="Roster">
@@ -154,12 +171,12 @@ export default function AdminRosterPage() {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Roster Management</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Daily attendance — click a cell to cycle Unmarked → Present → Absent.</p>
+          <p className="text-sm text-slate-500 mt-0.5">Daily attendance — click a cell to cycle Unmarked → Present → Absent → LOP → Holiday.</p>
         </div>
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
         <div className="rounded-xl bg-white border border-slate-200 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500"><Users className="w-3.5 h-3.5" /> Team</div>
           <div className="text-2xl font-bold text-slate-900 mt-1">{teamSize}</div>
@@ -171,6 +188,14 @@ export default function AdminRosterPage() {
         <div className="rounded-xl bg-rose-50 border border-rose-200 p-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-rose-700">Absent (month)</div>
           <div className="text-2xl font-bold text-rose-700 mt-1">{grid?.summary.absent ?? 0}</div>
+        </div>
+        <div className="rounded-xl bg-orange-50 border border-orange-200 p-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-orange-700">LOP (month)</div>
+          <div className="text-2xl font-bold text-orange-700 mt-1">{grid?.summary.lop ?? 0}</div>
+        </div>
+        <div className="rounded-xl bg-violet-50 border border-violet-200 p-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-violet-700">Holiday (month)</div>
+          <div className="text-2xl font-bold text-violet-700 mt-1">{grid?.summary.holiday ?? 0}</div>
         </div>
         <div className="rounded-xl bg-white border border-slate-200 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500"><TrendingUp className="w-3.5 h-3.5" /> Attendance</div>
@@ -231,8 +256,10 @@ export default function AdminRosterPage() {
                     {d}
                   </th>
                 ))}
-                <th className="border-b border-l border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[70px]">P</th>
-                <th className="border-b border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[70px]">A</th>
+                <th className="border-b border-l border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[52px]" title="Present">P</th>
+                <th className="border-b border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[52px]" title="Absent">A</th>
+                <th className="border-b border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[52px]" title="LOP (loss of pay)">L</th>
+                <th className="border-b border-slate-200 px-3 py-2 text-center bg-slate-50 min-w-[52px]" title="Holiday">H</th>
               </tr>
             </thead>
             <tbody>
@@ -252,15 +279,17 @@ export default function AdminRosterPage() {
                           type="button"
                           onClick={() => cellClick(emp.id, d)}
                           className={`w-7 h-7 rounded-md text-[10px] font-bold flex items-center justify-center mx-auto transition-colors ${CELL_STYLES[variant]} ${isToday(d) ? "ring-2 ring-blue-400" : ""}`}
-                          title={`${emp.fullName} — ${MONTH_NAMES[month - 1]} ${d}: ${status ?? "Unmarked"}`}
+                          title={`${emp.fullName} — ${MONTH_NAMES[month - 1]} ${d}: ${status ? STATUS_LABEL[status] : "Unmarked"}`}
                         >
-                          {status ? status[0] : ""}
+                          {status ? CELL_LETTER[status] : ""}
                         </button>
                       </td>
                     );
                   })}
                   <td className="border-b border-l border-slate-100 text-center font-semibold text-emerald-600">{emp.presentCount}</td>
                   <td className="border-b border-slate-100 text-center font-semibold text-rose-600">{emp.absentCount}</td>
+                  <td className="border-b border-slate-100 text-center font-semibold text-orange-600">{emp.lopCount}</td>
+                  <td className="border-b border-slate-100 text-center font-semibold text-violet-600">{emp.holidayCount}</td>
                 </tr>
               ))}
             </tbody>
@@ -272,12 +301,14 @@ export default function AdminRosterPage() {
         {loading && <p className="text-center py-10 text-sm text-slate-500">Loading…</p>}
       </div>
 
-      <div className="flex items-center gap-4 mt-4 text-xs text-slate-500">
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> Present</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-rose-500 inline-block" /> Absent</span>
+      <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mt-4 text-xs text-slate-500">
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> P · Present</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-rose-500 inline-block" /> A · Absent</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-orange-500 inline-block" /> L · LOP (loss of pay)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-violet-500 inline-block" /> H · Holiday</span>
         <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-100 border border-slate-200 inline-block" /> Unmarked</span>
         <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-50 border border-slate-200 inline-block" /> Sunday</span>
-        <span>Click any cell to cycle: Unmarked → Present → Absent → Unmarked.</span>
+        <span>Click any cell to cycle: Unmarked → Present → Absent → LOP → Holiday → Unmarked. Attendance % leaves out holidays.</span>
       </div>
     </AdminShell>
   );

@@ -6,6 +6,7 @@ import { Mail, MapPin, Phone, Users, CalendarDays, Edit, XCircle, Eye } from "lu
 import { useToast } from "@/components/admin/ui/Toast";
 import LeadStatusStepper from "@/components/admin/lead/LeadStatusStepper";
 import { LeadStatusBadge } from "@/components/admin/lead/LeadStatusBadge";
+import { LeadTypeBadge } from "@/components/admin/lead/LeadTypeBadge";
 import { leadsApi, quotationsApi } from "@/lib/adminApi";
 import { trackingCode } from "@/lib/idCodes";
 import type { AdminLead, AdminQuotation, LeadStatus } from "@/types/admin";
@@ -76,8 +77,12 @@ export default function LeadDetail({ id }: LeadDetailProps) {
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-semibold text-slate-500">{trackingCode(lead.seq)}</span>
               <LeadStatusBadge status={lead.status} />
+              {lead.leadType && <LeadTypeBadge type={lead.leadType} />}
             </div>
             <h1 className="text-2xl font-bold text-slate-900 mt-1">{lead.customerName}</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Created {new Date(lead.createdDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <Link

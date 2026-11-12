@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getLead, updateLead, removeLead, requireLeadAccess } from "@/services/leadService";
+import { getLead, updateLead, removeLead, requireLeadAccess, resolveLeadCreatedDate } from "@/services/leadService";
 import { LeadUpdateSchema } from "@/lib/validation/lead";
 import { ApiError } from "@/lib/apiError";
 import { requireModuleAccess, toViewer } from "@/lib/permissions";
@@ -23,13 +23,14 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     const user = await requireModuleAccess(req, "Leads", "canEdit");
     const viewer = toViewer(user);
     const { id } = await ctx.params;
-    await requireLeadAccess(id, viewer);
+    const existing = await requireLeadAccess(id, viewer);
     const payload = await req.json();
     const parsed = LeadUpdateSchema.parse(payload);
     if (!viewer.isAdmin && parsed.assignedToId !== undefined && parsed.assignedToId !== viewer.id) {
       delete parsed.assignedToId;
     }
-    const updated = await updateLead(id, parsed);
+    const { createdDate, ...rest } = parsed;
+    const updated = await updateLead(id, { ...rest, createdDate: resolveLeadCreatedDate(createdDate, existing.createdDate) });
     return NextResponse.json({ success: true, message: "Updated", data: updated });
   } catch (err) {
     if (err instanceof ApiError) return NextResponse.json({ success: false, message: err.message, data: null }, { status: err.statusCode });

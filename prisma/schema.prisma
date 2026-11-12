@@ -520,9 +520,13 @@ model EmployeeInvite {
 enum RosterStatus {
   Present
   Absent
+  /// Loss of pay — Admin-only; employees can't self-mark or overwrite it.
+  LOP
+  /// Holiday — Admin-only; a non-working day, excluded from attendance %.
+  Holiday
 }
 
-/// Simple daily attendance roster — Present/Absent per employee per day, no shift types.
+/// Simple daily attendance roster — Present/Absent/LOP/Holiday per employee per day, no shift types.
 model RosterEntry {
   id         String       @id @default(uuid())
   employeeId String
@@ -641,6 +645,8 @@ model Lead {
   assignedTo    User?       @relation(fields: [assignedToId], references: [id])
   remarks       String?
   status        LeadStatus  @default(New)
+  /// Staff-set label (Hot/Warm/Cold/Quotation Sent/Won), independent of `status` — never updated automatically.
+  leadType      LeadType?
 
   createdDate DateTime @default(now())
   updatedDate DateTime @updatedAt
@@ -655,6 +661,14 @@ model Lead {
   @@index([assignedToId])
   @@index([mobileNormalized])
   @@map("leads")
+}
+
+enum LeadType {
+  Hot
+  Warm
+  Cold
+  QuotationSent
+  Won
 }
 
 enum LeadAssignmentMethod {

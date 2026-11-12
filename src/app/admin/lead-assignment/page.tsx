@@ -28,6 +28,8 @@ function timeAgo(iso: string) {
 const STATUS_DOT: Record<string, string> = {
   Present: "bg-emerald-500",
   Absent: "bg-rose-500",
+  LOP: "bg-orange-500",
+  Holiday: "bg-violet-500",
 };
 
 export default function LeadAssignmentBoardPage() {
