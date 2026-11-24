@@ -1,7 +1,7 @@
 import { withApiHandler, ok } from "@/lib/apiHandler";
 import { ApiError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/auth";
-import { EmployeeUpdateSchema, type EmployeeUpdate } from "@/lib/validation/employee";
+import { parseEmployeeUpdate, type EmployeeUpdate } from "@/lib/validation/employee";
 import { getEmployee, updateEmployee, removeEmployee } from "@/services/employeeService";
 
 export const runtime = "nodejs";
@@ -32,7 +32,7 @@ export const PUT = withApiHandler<Ctx>("[/api/admin/employees/[id]] PUT", async 
   if (user.role.name !== "Admin") throw new ApiError(403, "Admin access required");
 
   const { id } = await ctx.params;
-  const payload = EmployeeUpdateSchema.parse(await req.json());
+  const payload = parseEmployeeUpdate(await req.json());
   const updatedBy = `${user.firstName} ${user.lastName}`.trim();
 
   const target = await getEmployee(id);

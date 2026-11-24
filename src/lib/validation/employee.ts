@@ -41,6 +41,9 @@ export const EmployeeCreateSchema = z.object({
   panNumber: nullableStr,
   passportNumber: nullableStr,
   drivingLicenceNumber: nullableStr,
+  // Uploaded card files. Unlike the fields above, "" clears it (the upload's remove button).
+  aadhaarCardUrl: z.preprocess((v) => (v === "" ? null : v), z.string().url().nullable().optional()),
+  panCardUrl: z.preprocess((v) => (v === "" ? null : v), z.string().url().nullable().optional()),
 
   accountHolderName: z.string().optional().default(""),
   bankName: z.string().optional().default(""),
@@ -59,6 +62,15 @@ export const EmployeeCreateSchema = z.object({
 });
 
 export const EmployeeUpdateSchema = EmployeeCreateSchema.partial();
+
+/** Parses an employee update and keeps only the fields present in the request body. Zod 4 still
+ * applies a field's `.default()` inside `.partial()`, so a bare parse fills every *missing* field
+ * with its default ("" / "Active" / …) — an update touching one field would blank all the others. */
+export function parseEmployeeUpdate(raw: unknown): z.infer<typeof EmployeeUpdateSchema> {
+  const parsed = EmployeeUpdateSchema.parse(raw);
+  const sent = raw && typeof raw === "object" ? new Set(Object.keys(raw)) : new Set<string>();
+  return Object.fromEntries(Object.entries(parsed).filter(([key]) => sent.has(key))) as z.infer<typeof EmployeeUpdateSchema>;
+}
 
 export const EmployeeLinkAccountSchema = z.object({
   email: z.string().trim().email("Enter a valid email"),
@@ -110,6 +122,8 @@ export const EmployeeSelfUpdateSchema = z
     panNumber: clearableStr(z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, "Enter a valid PAN (e.g. ABCDE1234F)")),
     passportNumber: clearableStr(z.string().trim().toUpperCase().max(20)),
     drivingLicenceNumber: clearableStr(z.string().trim().toUpperCase().max(20)),
+    aadhaarCardUrl: clearableStr(z.string().url().startsWith("https://", "Invalid file link")),
+    panCardUrl: clearableStr(z.string().url().startsWith("https://", "Invalid file link")),
 
     // Bank details (salary payment mode stays Admin-only)
     accountHolderName: text(100),

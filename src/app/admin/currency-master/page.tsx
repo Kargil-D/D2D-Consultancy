@@ -15,6 +15,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import RateHistoryModal from "@/components/admin/currency/RateHistoryModal";
 import { currenciesApi } from "@/lib/adminApi";
 import { useAuth } from "@/contexts/AuthContext";
+import { canViewModule, type PermissionMap } from "@/lib/adminModules";
 import type { AdminCurrency } from "@/types/admin";
 
 const PAGE_SIZE = 10;
@@ -32,7 +33,9 @@ export default function CurrencyMasterPage() {
   const router = useRouter();
   const { notify } = useToast();
 
+  // Gated by the role's Currency Master permission (Admin always passes), not the Admin role alone.
   const isAdmin = !!user?.roles.includes("admin");
+  const canAccess = isAdmin || canViewModule(user?.permissions as PermissionMap | undefined, "CurrencyMaster");
 
   const [rows, setRows] = useState<AdminCurrency[]>([]);
   const [total, setTotal] = useState(0);
@@ -46,10 +49,10 @@ export default function CurrencyMasterPage() {
   const [historyFor, setHistoryFor] = useState<AdminCurrency | null>(null);
 
   useEffect(() => {
-    if (!authLoading && (!isAuthenticated || !isAdmin)) {
-      router.replace(`/login?redirect=${encodeURIComponent("/admin/currency-master")}`);
-    }
-  }, [authLoading, isAuthenticated, isAdmin, router]);
+    if (authLoading) return;
+    if (!isAuthenticated) router.replace(`/login?redirect=${encodeURIComponent("/admin/currency-master")}`);
+    else if (!canAccess) router.replace("/admin");
+  }, [authLoading, isAuthenticated, canAccess, router]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -62,8 +65,8 @@ export default function CurrencyMasterPage() {
   }, [search, page]);
 
   useEffect(() => {
-    if (isAuthenticated && isAdmin) reload();
-  }, [reload, isAuthenticated, isAdmin]);
+    if (isAuthenticated && canAccess) reload();
+  }, [reload, isAuthenticated, canAccess]);
 
   const openCreate = () => setDrawer({ open: true, form: emptyForm() });
   const openEdit = (row: AdminCurrency) =>
@@ -126,7 +129,7 @@ export default function CurrencyMasterPage() {
     },
   ];
 
-  if (authLoading || !isAuthenticated || !isAdmin) {
+  if (authLoading || !isAuthenticated || !canAccess) {
     return (
       <AdminShell title="Currency Master">
         <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">Loading…</div>

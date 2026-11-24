@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Edit, Trash2 } from "lucide-react";
+import { Edit, Lock, Trash2, X } from "lucide-react";
+import LockedQuotationNotice from "@/components/admin/quotation/LockedQuotationNotice";
 import AdminShell from "@/components/admin/AdminShell";
 import Breadcrumb from "@/components/admin/ui/Breadcrumb";
 import DataTable, { type Column } from "@/components/admin/ui/DataTable";
@@ -33,6 +34,7 @@ export default function QuotationsAdminPage() {
   const [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
   const [deleting, setDeleting] = useState(false);
+  const [lockedRow, setLockedRow] = useState<AdminQuotationSummary | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -98,7 +100,14 @@ export default function QuotationsAdminPage() {
         </div>
       ),
     },
-    { key: "destination", label: "Destination", render: (r) => r.destination?.name ?? "—" },
+    {
+      key: "destination",
+      label: "Destination",
+      render: (r) => {
+        const names = r.destinations?.map((d) => d.destination?.name).filter(Boolean) ?? [];
+        return names.length > 0 ? names.join(", ") : r.destination?.name ?? "—";
+      },
+    },
     {
       key: "sellingPrice",
       label: "Selling Price",
@@ -113,30 +122,55 @@ export default function QuotationsAdminPage() {
       key: "status",
       label: "Status",
       render: (r) => (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-          {r.status}
-        </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+            {r.status}
+          </span>
+          {r.isLocked && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200" title="Locked by Admin">
+              <Lock className="w-3 h-3" /> Locked
+            </span>
+          )}
+        </div>
       ),
     },
     {
       key: "actions",
       label: "Actions",
       className: "text-right",
-      render: (r) => (
-        <div className="flex items-center justify-end gap-1">
-          <Link href={`/admin/quotations/${r.id}/edit`} className="p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Edit">
-            <Edit className="w-4 h-4" />
-          </Link>
-          <button
-            onClick={() => setConfirm({ open: true, id: r.id })}
-            disabled={deleting}
-            className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            aria-label="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      ),
+      render: (r) => {
+        // Locked quotations can't be opened by employees — the button explains and offers an unlock request.
+        if (r.isLocked && !isAdmin) {
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => setLockedRow(r)}
+                className="p-2 rounded-lg text-amber-600 hover:bg-amber-50"
+                aria-label="Locked — request unlock"
+                title="Locked by Admin — request unlock"
+              >
+                <Lock className="w-4 h-4" />
+              </button>
+            </div>
+          );
+        }
+        return (
+          <div className="flex items-center justify-end gap-1">
+            <Link href={`/admin/quotations/${r.id}/edit`} className="p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Edit">
+              <Edit className="w-4 h-4" />
+            </Link>
+            <button
+              onClick={() => setConfirm({ open: true, id: r.id })}
+              disabled={deleting}
+              className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Delete"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -215,6 +249,20 @@ export default function QuotationsAdminPage() {
         onCancel={() => setConfirm({ open: false, id: null })}
         onConfirm={remove}
       />
+
+      {lockedRow && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={() => setLockedRow(null)}>
+          <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 p-5" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setLockedRow(null)} className="absolute top-3 right-3 text-slate-400 hover:text-slate-600" aria-label="Close">
+              <X className="w-4 h-4" />
+            </button>
+            <div className="text-xs font-mono font-semibold text-slate-500 text-center">
+              {lockedRow.lead ? trackingCode(lockedRow.lead.seq) : ""} · {lockedRow.lead?.customerName ?? ""}
+            </div>
+            <LockedQuotationNotice quotationId={lockedRow.id} alreadyRequested={!!lockedRow.unlockRequestedAt} compact />
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 }

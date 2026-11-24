@@ -14,6 +14,7 @@ import StatusToggle, { StatusBadge } from "@/components/admin/ui/StatusToggle";
 import { useToast } from "@/components/admin/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import MaskedSensitiveField from "@/components/admin/employee/MaskedSensitiveField";
+import DocumentUpload from "@/components/admin/booking/DocumentUpload";
 import ComingSoonPanel from "@/components/admin/employee/ComingSoonPanel";
 import PayrollPanel from "@/components/admin/employee/PayrollPanel";
 import { employeesApi, rolesApi, uploadImage } from "@/lib/adminApi";
@@ -609,6 +610,8 @@ export default function EmployeeForm({ id }: Props) {
               <Field label="Driving Licence Number" hint="Optional">
                 <input className={inputCls} value={form.drivingLicenceNumber ?? ""} onChange={(e) => onChange({ drivingLicenceNumber: e.target.value })} />
               </Field>
+              <DocumentUpload label="Aadhaar Card" value={form.aadhaarCardUrl ?? ""} onChange={(url) => onChange({ aadhaarCardUrl: url })} />
+              <DocumentUpload label="PAN Card" value={form.panCardUrl ?? ""} onChange={(url) => onChange({ panCardUrl: url })} />
             </div>
           )}
 

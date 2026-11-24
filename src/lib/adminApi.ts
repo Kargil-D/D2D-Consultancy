@@ -52,6 +52,8 @@ import type {
   AdminSalesUser,
   AdminSupplierPaymentDueNotification,
   AdminCustomerDepartureDueNotification,
+  AdminQuotationLock,
+  AdminQuotationUnlockRequestNotification,
   AdminSheetSyncResult,
   AdminSheetSyncStatus,
   AdminSheetTarget,
@@ -417,19 +419,31 @@ export const quotationsApi = {
     const res = await adminFetch(`/api/admin/quotations?${params.toString()}`);
     return (await res.json()) as ApiResponse<Paginated<AdminQuotationSummary>>;
   },
-  get: async (id: string): Promise<ApiResponse<AdminQuotation | null>> => {
+  /** `locked` is true when the quotation is refused because Admin locked it (HTTP 423). */
+  get: async (id: string): Promise<ApiResponse<AdminQuotation | null> & { locked?: boolean }> => {
     const res = await adminFetch(`/api/admin/quotations/${id}`);
-    return (await res.json()) as ApiResponse<AdminQuotation | null>;
+    const json = (await res.json()) as ApiResponse<AdminQuotation | null>;
+    return { ...json, locked: res.status === 423 };
+  },
+  /** Admin-only Lock/Unlock toggle. */
+  setLock: async (id: string, locked: boolean): Promise<ApiResponse<AdminQuotationLock | null>> => {
+    const res = await adminFetch(`/api/admin/quotations/${id}/lock`, { method: "POST", body: JSON.stringify({ locked }), headers: { "Content-Type": "application/json" } });
+    return (await res.json()) as ApiResponse<AdminQuotationLock | null>;
+  },
+  /** An employee asks Admin to unlock a locked quotation. */
+  requestUnlock: async (id: string): Promise<ApiResponse<AdminQuotationLock | null>> => {
+    const res = await adminFetch(`/api/admin/quotations/${id}/unlock-request`, { method: "POST" });
+    return (await res.json()) as ApiResponse<AdminQuotationLock | null>;
   },
   create: async (
-    payload: Partial<AdminQuotation> & { customer: QuotationCustomerInput },
+    payload: Partial<AdminQuotation> & { customer: QuotationCustomerInput; destinationIds?: string[] },
   ): Promise<ApiResponse<AdminQuotation>> => {
     const res = await adminFetch(`/api/admin/quotations`, { method: "POST", body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } });
     return (await res.json()) as ApiResponse<AdminQuotation>;
   },
   update: async (
     id: string,
-    payload: Partial<AdminQuotation> & { customer?: QuotationCustomerInput },
+    payload: Partial<AdminQuotation> & { customer?: QuotationCustomerInput; destinationIds?: string[] },
     // The PUT returns a slim save acknowledgement, not the whole record — the record's content
     // is exactly what the caller just sent, so echoing it back doubled every save's payload.
     // `leadId` rides along too (still scalar-only, no extra query) so callers that need the
@@ -1136,6 +1150,10 @@ export const notificationsApi = {
   customerDeparturesDue: async (): Promise<ApiResponse<AdminCustomerDepartureDueNotification[]>> => {
     const res = await adminFetch(`/api/admin/notifications/customer-departures-due`);
     return (await res.json()) as ApiResponse<AdminCustomerDepartureDueNotification[]>;
+  },
+  quotationUnlockRequests: async (): Promise<ApiResponse<AdminQuotationUnlockRequestNotification[]>> => {
+    const res = await adminFetch(`/api/admin/notifications/quotation-unlock-requests`);
+    return (await res.json()) as ApiResponse<AdminQuotationUnlockRequestNotification[]>;
   },
 };
 

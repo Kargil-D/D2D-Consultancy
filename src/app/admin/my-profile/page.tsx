@@ -6,6 +6,7 @@ import AdminShell from "@/components/admin/AdminShell";
 import Breadcrumb from "@/components/admin/ui/Breadcrumb";
 import DateInput from "@/components/admin/ui/DateInput";
 import ImageUpload from "@/components/admin/ui/ImageUpload";
+import DocumentUpload from "@/components/admin/booking/DocumentUpload";
 import { Field, inputCls, selectCls } from "@/components/admin/ui/Field";
 import { useToast } from "@/components/admin/ui/Toast";
 import { employeesApi } from "@/lib/adminApi";
@@ -33,6 +34,8 @@ function toForm(e: AdminEmployee): AdminEmployeeSelfUpdate {
     panNumber: e.panNumber ?? "",
     passportNumber: e.passportNumber ?? "",
     drivingLicenceNumber: e.drivingLicenceNumber ?? "",
+    aadhaarCardUrl: e.aadhaarCardUrl ?? "",
+    panCardUrl: e.panCardUrl ?? "",
     accountHolderName: e.accountHolderName ?? "",
     bankName: e.bankName ?? "",
     bankBranchName: e.bankBranchName ?? "",
@@ -264,6 +267,8 @@ export default function MyProfilePage() {
               <Field label="Driving Licence Number" hint="Optional">
                 <input className={inputCls} value={form.drivingLicenceNumber ?? ""} onChange={(e) => set({ drivingLicenceNumber: e.target.value.toUpperCase() })} />
               </Field>
+              <DocumentUpload label="Aadhaar Card" value={form.aadhaarCardUrl ?? ""} onChange={(url) => set({ aadhaarCardUrl: url })} />
+              <DocumentUpload label="PAN Card" value={form.panCardUrl ?? ""} onChange={(url) => set({ panCardUrl: url })} />
             </div>
           </Section>
 

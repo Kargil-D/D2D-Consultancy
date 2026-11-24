@@ -171,6 +171,7 @@ model Destination {
   campaigns    Campaign[]
   leads        Lead[]
   quotations   Quotation[]
+  quotationDestinations QuotationDestination[]
   bookings     Booking[]
   hotelMasters HotelMaster[]
   cities       DestinationCity[]
@@ -466,6 +467,9 @@ model Employee {
   panNumber            String?
   passportNumber       String?
   drivingLicenceNumber String?
+  /// Uploaded scans/photos of the cards (image or PDF) — links to the file, like booking documents.
+  aadhaarCardUrl       String?
+  panCardUrl           String?
 
   // Bank details
   accountHolderName String      @default("")
@@ -781,17 +785,46 @@ model Quotation {
   // Advance required to confirm the booking (defaults to 20% of the selling price in the UI, editable).
   advanceAmount Int @default(0)
 
+  /// Admin lock (set from the Booking screen): while locked, non-Admins can't open, edit, export,
+  /// email, share or duplicate this quotation — enforced in quotationService.requireQuotationAccess.
+  /// The customer's public share link keeps working.
+  isLocked          Boolean   @default(false)
+  lockedAt          DateTime?
+  lockedBy          String?
+  /// Set when an employee asks Admin to unlock; cleared on unlock. Drives Admin's notification list.
+  unlockRequestedAt DateTime?
+  unlockRequestedBy String?
+
   createdDate DateTime @default(now())
   updatedDate DateTime @updatedAt
   isDeleted   Boolean  @default(false)
 
-  items    QuotationItem[]
-  bookings Booking[]
+  items        QuotationItem[]
+  bookings     Booking[]
+  destinations QuotationDestination[]
 
   @@index([leadId])
   @@index([destinationId])
   @@index([createdDate])
   @@map("quotations")
+}
+
+/// Quotation <-> Destination join table for multi-destination trips (e.g. Darjeeling + Gangtok).
+/// Holds the full ordered list; Quotation.destinationId mirrors the first entry (the "primary"
+/// destination) for the Lead/Booking/hero-image paths that need exactly one.
+model QuotationDestination {
+  id            String      @id @default(uuid())
+  quotationId   String
+  quotation     Quotation   @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  destinationId String
+  destination   Destination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  sortOrder     Int         @default(0)
+
+  createdDate DateTime @default(now())
+
+  @@unique([quotationId, destinationId])
+  @@index([destinationId])
+  @@map("quotation_destinations")
 }
 
 model QuotationItem {

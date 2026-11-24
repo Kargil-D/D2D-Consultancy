@@ -282,6 +282,9 @@ export interface AdminEmployee extends AuditColumns {
   panNumber?: string | null;
   passportNumber?: string | null;
   drivingLicenceNumber?: string | null;
+  /** Uploaded Aadhaar / PAN card file (image or PDF). */
+  aadhaarCardUrl?: string | null;
+  panCardUrl?: string | null;
 
   accountHolderName: string;
   bankName: string;
@@ -305,7 +308,7 @@ export type AdminEmployeeSelfUpdate = Partial<
     | "dateOfBirth" | "gender" | "mobileNumber" | "personalEmail" | "profilePhotoUrl"
     | "currentAddress" | "permanentAddress" | "city" | "state" | "pinCode" | "country"
     | "emergencyContactName" | "emergencyRelationship" | "emergencyMobile"
-    | "aadhaarNumber" | "panNumber" | "passportNumber" | "drivingLicenceNumber"
+    | "aadhaarNumber" | "panNumber" | "passportNumber" | "drivingLicenceNumber" | "aadhaarCardUrl" | "panCardUrl"
     | "accountHolderName" | "bankName" | "bankBranchName" | "accountNumber" | "ifscCode" | "upiId"
   >
 >;
@@ -759,16 +762,42 @@ export interface AdminQuotationSummary {
   updatedDate: string;
   lead?: { id: string; seq: number; customerName: string; mobile: string };
   destination?: { id: string; name: string };
+  /** Full ordered destination list — see AdminQuotation.destinations. */
+  destinations?: { destinationId: string; destination?: AdminOption }[];
   items: { qty: number; cost: number }[];
+  isLocked?: boolean;
+  unlockRequestedAt?: string | null;
 }
 
-export interface AdminQuotation {
+/** Admin lock state of a quotation (Lock/Unlock toggle on the Booking screen). */
+export interface AdminQuotationLock {
+  isLocked: boolean;
+  lockedAt?: string | null;
+  lockedBy?: string | null;
+  unlockRequestedAt?: string | null;
+  unlockRequestedBy?: string | null;
+}
+
+export interface AdminQuotationUnlockRequestNotification {
+  quotationId: string;
+  code: string;
+  customerName: string;
+  requestedBy: string;
+  requestedAt: string;
+  bookingId: string | null;
+}
+
+export interface AdminQuotation extends Partial<AdminQuotationLock> {
   id: string;
   seq: number;
   leadId: string;
   lead?: AdminLead;
+  /** Primary destination — always the first entry of `destinations`. */
   destinationId: string;
   destination?: AdminDestination;
+  /** Full ordered destination list (multi-destination trips). May be empty on rows the API
+   * didn't project it for — fall back to `destinationId`/`destination`. */
+  destinations?: { destinationId: string; destination?: AdminOption }[];
   campaignId?: string | null;
   campaign?: AdminPackage | null;
   marginPercent: number;

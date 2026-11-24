@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   FileDown, Mail, Link as LinkIcon, ExternalLink, Save, Download,
   Wallet, Plane, BedDouble, Ticket, ArrowRightLeft, Stamp, ShieldCheck,
-  CreditCard, Banknote, FolderOpen, MessageCircle, History, Users, Phone,
+  CreditCard, Banknote, FolderOpen, MessageCircle, History, Users, Phone, Lock, Unlock,
 } from "lucide-react";
 import { tripLengthFromDates } from "@/utils/dateRange";
 import { Field, inputCls, selectCls, textareaCls } from "@/components/admin/ui/Field";
@@ -250,6 +250,25 @@ export default function BookingDetail({ id }: BookingDetailProps) {
       notify(error instanceof Error ? error.message : "Unexpected error", "error");
     } finally {
       setResolvingQuotation(false);
+    }
+  };
+
+  // Admin-only Lock/Unlock of the linked quotation — the button flips with its current state.
+  const [lockBusy, setLockBusy] = useState(false);
+  const quotationLocked = !!booking?.quotation?.isLocked;
+  const toggleQuotationLock = async () => {
+    if (!booking?.quotationId || lockBusy) return;
+    setLockBusy(true);
+    try {
+      const res = await quotationsApi.setLock(booking.quotationId, !quotationLocked);
+      if (!res.success || !res.data) return notify(res.message || "Unable to change the quotation lock", "error");
+      const lock = res.data;
+      setBooking((prev) => (prev && prev.quotation ? { ...prev, quotation: { ...prev.quotation, ...lock } } : prev));
+      notify(lock.isLocked ? "Quotation locked — employees can't open it now" : "Quotation unlocked — employees can open it again", "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to change the quotation lock", "error");
+    } finally {
+      setLockBusy(false);
     }
   };
 
@@ -977,8 +996,28 @@ export default function BookingDetail({ id }: BookingDetailProps) {
         <div className="flex flex-wrap gap-2 mt-5 pt-5 border-t border-slate-100">
           {booking.quotationId && (
             <Link href={`/admin/quotations/${booking.quotationId}/edit`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              <ExternalLink className="w-3.5 h-3.5" /> View Quotation
+              {quotationLocked && !isAdmin ? <Lock className="w-3.5 h-3.5 text-amber-600" /> : <ExternalLink className="w-3.5 h-3.5" />} View Quotation
             </Link>
+          )}
+          {/* Admin-only quotation lock: while locked, employees can't open the quotation at all. */}
+          {isAdmin && booking.quotationId && (
+            <button
+              type="button"
+              onClick={toggleQuotationLock}
+              disabled={lockBusy}
+              title={quotationLocked ? `Locked${booking.quotation?.lockedBy ? ` by ${booking.quotation.lockedBy}` : ""} — click to let employees open it again` : "Stop employees opening or changing this quotation"}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-50 ${
+                quotationLocked ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {quotationLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              {lockBusy ? "Saving…" : quotationLocked ? "Unlock Quotation" : "Lock Quotation"}
+              {quotationLocked && booking.quotation?.unlockRequestedAt && (
+                <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-px text-[10px] font-bold text-white" title={`Unlock requested by ${booking.quotation.unlockRequestedBy ?? "an employee"}`}>
+                  Requested{booking.quotation.unlockRequestedBy ? ` · ${booking.quotation.unlockRequestedBy.split(" ")[0]}` : ""}
+                </span>
+              )}
+            </button>
           )}
           {shareUrl && (
             <a href={shareUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">

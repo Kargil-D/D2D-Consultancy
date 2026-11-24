@@ -18,6 +18,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import LoadingOverlay from "@/components/admin/ui/LoadingOverlay";
 import { destinationsApi, hotelMasterApi } from "@/lib/adminApi";
 import { useAuth } from "@/contexts/AuthContext";
+import { canViewModule, type PermissionMap } from "@/lib/adminModules";
 import type { AdminDestination, AdminHotelMaster } from "@/types/admin";
 
 const PAGE_SIZE = 10;
@@ -43,7 +44,10 @@ export default function HotelMasterPage() {
   const router = useRouter();
   const { notify } = useToast();
 
+  // Gated by the role's Hotel Master permission (Admin always passes) — not by the Admin role alone,
+  // or a Sales user with Hotel Master rights gets bounced off the page before they can add a hotel.
   const isAdmin = !!user?.roles.includes("admin");
+  const canAccess = isAdmin || canViewModule(user?.permissions as PermissionMap | undefined, "HotelMaster");
 
   const [rows, setRows] = useState<AdminHotelMaster[]>([]);
   const [total, setTotal] = useState(0);
@@ -61,10 +65,10 @@ export default function HotelMasterPage() {
   const [confirm, setConfirm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
 
   useEffect(() => {
-    if (!authLoading && (!isAuthenticated || !isAdmin)) {
-      router.replace(`/login?redirect=${encodeURIComponent("/admin/hotel-master")}`);
-    }
-  }, [authLoading, isAuthenticated, isAdmin, router]);
+    if (authLoading) return;
+    if (!isAuthenticated) router.replace(`/login?redirect=${encodeURIComponent("/admin/hotel-master")}`);
+    else if (!canAccess) router.replace("/admin");
+  }, [authLoading, isAuthenticated, canAccess, router]);
 
   useEffect(() => {
     destinationsApi.all().then((res) => {
@@ -83,8 +87,8 @@ export default function HotelMasterPage() {
   }, [search, page]);
 
   useEffect(() => {
-    if (isAuthenticated && isAdmin) reload();
-  }, [reload, isAuthenticated, isAdmin]);
+    if (isAuthenticated && canAccess) reload();
+  }, [reload, isAuthenticated, canAccess]);
 
   const openCreate = () => setDrawer({ open: true, form: emptyForm() });
   const openEdit = (row: AdminHotelMaster) => setDrawer({ open: true, form: { ...row } });
@@ -223,7 +227,7 @@ export default function HotelMasterPage() {
     },
   ];
 
-  if (authLoading || !isAuthenticated || !isAdmin) {
+  if (authLoading || !isAuthenticated || !canAccess) {
     return (
       <AdminShell title="Hotel Master">
         <div className="rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">Loading…</div>

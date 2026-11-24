@@ -37,22 +37,24 @@ type CatalogState = "idle" | "loading" | "loaded" | "error";
 interface QuotationHotelOptionsEditorProps {
   options: QuotationHotelOptionGroup[];
   onChange: (options: QuotationHotelOptionGroup[]) => void;
-  /** Quotation's selected destination — the hotel search is scoped to Hotel Master rows for this destination. */
-  destinationId?: string;
+  /** Quotation's selected destinations — the hotel search is scoped to Hotel Master rows for these destinations. */
+  destinationIds?: string[];
   /** Trip's travel start/end dates (YYYY-MM-DD) — check-in/check-out must fall within this range. */
   minDate?: string;
   maxDate?: string;
 }
 
-export default function QuotationHotelOptionsEditor({ options, onChange, destinationId, minDate, maxDate }: QuotationHotelOptionsEditorProps) {
+export default function QuotationHotelOptionsEditor({ options, onChange, destinationIds = [], minDate, maxDate }: QuotationHotelOptionsEditorProps) {
   const { notify } = useToast();
   const [catalog, setCatalog] = useState<AdminHotelMaster[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogState>("idle");
   const [activeTab, setActiveTab] = useState<QuotationHotelOptionLabel>("Option A");
   const [search, setSearch] = useState("");
+  const hasDestination = destinationIds.length > 0;
+  const destinationKey = destinationIds.join(",");
 
   useEffect(() => {
-    if (!destinationId) {
+    if (!destinationKey) {
       setCatalog([]);
       setCatalogState("idle");
       return;
@@ -61,15 +63,14 @@ export default function QuotationHotelOptionsEditor({ options, onChange, destina
     let cancelled = false;
     setCatalogState("loading");
 
-    hotelMasterApi
-      .list({ pageSize: 1000, filter: { destinationId, status: "Active" } })
-      .then((res) => {
+    Promise.all(destinationKey.split(",").map((destinationId) => hotelMasterApi.list({ pageSize: 1000, filter: { destinationId, status: "Active" } })))
+      .then((results) => {
         if (cancelled) return;
-        if (!res.success) {
+        if (results.some((res) => !res.success)) {
           setCatalogState("error");
           return;
         }
-        setCatalog(res.data.items);
+        setCatalog(results.flatMap((res) => (res.success ? res.data.items : [])));
         setCatalogState("loaded");
       })
       .catch(() => {
@@ -79,7 +80,7 @@ export default function QuotationHotelOptionsEditor({ options, onChange, destina
     return () => {
       cancelled = true;
     };
-  }, [destinationId]);
+  }, [destinationKey]);
 
   const group = options.find((g) => g.label === activeTab);
   const results = useMemo(() => {
@@ -124,15 +125,15 @@ export default function QuotationHotelOptionsEditor({ options, onChange, destina
     onChange(options.map((g) => (g.label === activeTab ? { ...g, hotels: g.hotels.filter((h) => h.id !== hotelId) } : g)));
   };
 
-  const searchDisabled = !destinationId || catalogState === "loading" || catalogState === "error";
-  const searchPlaceholder = !destinationId
+  const searchDisabled = !hasDestination || catalogState === "loading" || catalogState === "error";
+  const searchPlaceholder = !hasDestination
     ? "Select a destination first"
     : catalogState === "loading"
       ? "Loading Hotel Master…"
       : catalogState === "error"
         ? "Unable to load Hotel Master"
         : catalog.length === 0
-          ? "No hotels available for this destination"
+          ? `No hotels available for ${destinationIds.length > 1 ? "these destinations" : "this destination"}`
           : "Search Hotel Master by name…";
 
   return (

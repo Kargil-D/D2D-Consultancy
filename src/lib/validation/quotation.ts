@@ -98,7 +98,11 @@ const QuotationActivityItemSchema = z.object({
 const QuotationFieldsSchema = z.object({
   // Step 1 — Customer Details (drives find-or-create-Lead; not persisted verbatim on Quotation)
   customer: QuotationCustomerSchema,
+  /** Primary destination — always the first of `destinationIds` (Lead/Booking/hero image use it). */
   destinationId: z.string().min(1),
+  /** Full ordered destination list for multi-destination trips; the service puts `destinationId`
+   * first and de-duplicates. Omitted (older clients/partial auto-saves) leaves the list untouched. */
+  destinationIds: z.array(z.string().min(1)).max(20).optional(),
   campaignId: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional().nullable()),
 
   // Step 1 — Trip / Traveller / Other details
@@ -160,6 +164,9 @@ export const QuotationCreateSchema = QuotationFieldsSchema.refine((data) => isSt
   message: "Travel end date must be after today",
   path: ["travelEndDate"],
 });
+
+/** Admin's Lock/Unlock toggle on the Booking screen. */
+export const QuotationLockSchema = z.object({ locked: z.boolean() });
 
 export type QuotationCreate = z.infer<typeof QuotationFieldsSchema>;
 export type QuotationUpdate = z.infer<typeof QuotationUpdateSchema>;

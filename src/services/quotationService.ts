@@ -24,9 +24,13 @@ import { trackingCode, parseTrackingCode } from "@/lib/idCodes";
 import { listTransferTypes } from "@/services/transferTypeService";
 import { normalizeMobile } from "@/lib/phone";
 
+/** Ordered multi-destination list (QuotationDestination) — `destination` stays the primary one. */
+const DESTINATIONS_ORDER = { sortOrder: "asc" as const };
+
 const QUOTATION_INCLUDE = {
   lead: true,
   destination: true,
+  destinations: { orderBy: DESTINATIONS_ORDER, include: { destination: { select: { id: true, name: true, importantNotes: true } } } },
   campaign: true,
   salesExecutive: true,
   items: { orderBy: { sortOrder: "asc" as const } },
@@ -43,6 +47,7 @@ const QUOTATION_INCLUDE = {
 const QUOTATION_LIST_INCLUDE = {
   lead: true,
   destination: true,
+  destinations: { orderBy: DESTINATIONS_ORDER, include: { destination: { select: { id: true, name: true } } } },
   items: { orderBy: { sortOrder: "asc" as const } },
 };
 
@@ -52,6 +57,7 @@ const QUOTATION_LIST_INCLUDE = {
  * campaign's own itinerary/gallery JSON into every builder load for nothing. */
 const QUOTATION_BUILDER_INCLUDE = {
   lead: true,
+  destinations: { orderBy: DESTINATIONS_ORDER, select: { destinationId: true } },
   items: { orderBy: { sortOrder: "asc" as const } },
   bookings: { select: { id: true, status: true }, where: { isDeleted: false } },
 };
@@ -76,8 +82,11 @@ const QUOTATION_SUMMARY_SELECT = {
   validUntil: true,
   createdDate: true,
   updatedDate: true,
+  isLocked: true,
+  unlockRequestedAt: true,
   lead: { select: { id: true, seq: true, customerName: true, mobile: true } },
   destination: { select: { id: true, name: true } },
+  destinations: { orderBy: DESTINATIONS_ORDER, select: { destinationId: true, destination: { select: { id: true, name: true } } } },
   items: { orderBy: { sortOrder: "asc" as const }, select: { qty: true, cost: true } },
 } satisfies Prisma.QuotationSelect;
 
@@ -117,11 +126,86 @@ export function quotationVisibilityScope(viewer: Viewer): Prisma.QuotationWhereI
   return viewer.isAdmin ? {} : { salesExecutiveId: viewer.id };
 }
 
-/** Existence + ownership probe — throws 404 whether the Quotation doesn't exist or isn't visible to this viewer. */
-export async function requireQuotationAccess(id: string, viewer: Viewer) {
+/** Thrown when a non-Admin touches a quotation Admin has locked — HTTP 423 "Locked", which the
+ * quotation screens recognise to show the "Request unlock" notice instead of the builder. */
+export const QUOTATION_LOCKED_MESSAGE = "This quotation is locked by Admin. Request an unlock to open it.";
+
+/** Existence + ownership probe — throws 404 whether the Quotation doesn't exist or isn't visible to this
+ * viewer, and 423 when it's locked and the viewer isn't Admin. Every route that opens, edits, exports,
+ * emails, shares or duplicates a single quotation goes through here, so the lock covers all of them;
+ * only the unlock-request route opts out (`allowLocked`). */
+export async function requireQuotationAccess(id: string, viewer: Viewer, opts: { allowLocked?: boolean } = {}) {
   const quotation = await prisma.quotation.findFirst({ where: { id, isDeleted: false, ...quotationVisibilityScope(viewer) } });
   if (!quotation) throw new ApiError(404, "Quotation not found");
+  if (quotation.isLocked && !viewer.isAdmin && !opts.allowLocked) throw new ApiError(423, QUOTATION_LOCKED_MESSAGE);
   return quotation;
+}
+
+/** The lock fields the Booking screen's Lock/Unlock control needs. */
+const LOCK_SELECT = { isLocked: true, lockedAt: true, lockedBy: true, unlockRequestedAt: true, unlockRequestedBy: true } as const;
+
+/** Logs a line on the timeline of every (live) booking made from this quotation. */
+async function logOnLinkedBookings(tx: Prisma.TransactionClient, quotationId: string, message: string) {
+  const bookings = await tx.booking.findMany({ where: { quotationId, isDeleted: false }, select: { id: true } });
+  if (bookings.length) await tx.bookingTimelineEvent.createMany({ data: bookings.map((b) => ({ bookingId: b.id, message })) });
+}
+
+/** Admin's Lock/Unlock toggle on the Booking screen. Unlocking also clears any pending unlock request. */
+export async function setQuotationLock(id: string, locked: boolean, performedBy: string) {
+  return prisma.$transaction(async (tx) => {
+    const quotation = await tx.quotation.findFirst({ where: { id, isDeleted: false }, select: { id: true, isLocked: true } });
+    if (!quotation) throw new ApiError(404, "Quotation not found");
+    if (quotation.isLocked === locked) return tx.quotation.findUniqueOrThrow({ where: { id }, select: LOCK_SELECT });
+
+    const updated = await tx.quotation.update({
+      where: { id },
+      data: locked
+        ? { isLocked: true, lockedAt: new Date(), lockedBy: performedBy }
+        : { isLocked: false, lockedAt: null, lockedBy: null, unlockRequestedAt: null, unlockRequestedBy: null },
+      select: LOCK_SELECT,
+    });
+    await logOnLinkedBookings(tx, id, `Quotation ${locked ? "locked" : "unlocked"} by ${performedBy}`);
+    return updated;
+  });
+}
+
+/** An employee asks Admin to unlock — recorded once (re-asking just refreshes the time). */
+export async function requestQuotationUnlock(id: string, requestedBy: string) {
+  const quotation = await prisma.quotation.findUniqueOrThrow({ where: { id }, select: { isLocked: true } });
+  if (!quotation.isLocked) throw new ApiError(400, "This quotation isn't locked");
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.quotation.update({
+      where: { id },
+      data: { unlockRequestedAt: new Date(), unlockRequestedBy: requestedBy },
+      select: LOCK_SELECT,
+    });
+    await logOnLinkedBookings(tx, id, `Quotation unlock requested by ${requestedBy}`);
+    return updated;
+  });
+}
+
+/** Admin notification list: locked quotations someone has asked to unlock, newest request first,
+ * each linked to the booking where the Unlock button lives. */
+export async function listQuotationUnlockRequests() {
+  const rows = await prisma.quotation.findMany({
+    where: { isDeleted: false, isLocked: true, unlockRequestedAt: { not: null } },
+    orderBy: { unlockRequestedAt: "desc" },
+    select: {
+      id: true,
+      unlockRequestedAt: true,
+      unlockRequestedBy: true,
+      lead: { select: { seq: true, customerName: true } },
+      bookings: { where: { isDeleted: false }, select: { id: true }, orderBy: { createdDate: "desc" }, take: 1 },
+    },
+  });
+  return rows.map((q) => ({
+    quotationId: q.id,
+    code: trackingCode(q.lead.seq),
+    customerName: q.lead.customerName,
+    requestedBy: q.unlockRequestedBy ?? "",
+    requestedAt: (q.unlockRequestedAt as Date).toISOString(),
+    bookingId: q.bookings[0]?.id ?? null,
+  }));
 }
 
 export async function listQuotations(query: ListQuery = {}, viewer: Viewer) {
@@ -307,6 +391,16 @@ function quotationScalarData(input: Partial<QuotationCreate | QuotationUpdate>) 
  * to blow past Prisma's 5s default interactive-transaction timeout — hence the longer timeout. */
 const QUOTATION_TRANSACTION_OPTIONS = { timeout: 20_000 };
 
+/** Rewrites the quotation's ordered destination list with the primary destination first
+ * (de-duplicated), keeping QuotationDestination[0] and Quotation.destinationId in agreement. */
+async function syncQuotationDestinations(tx: Prisma.TransactionClient, quotationId: string, primaryId: string, ids: string[]) {
+  const ordered = [...new Set([primaryId, ...ids])];
+  await tx.quotationDestination.deleteMany({ where: { quotationId } });
+  await tx.quotationDestination.createMany({
+    data: ordered.map((destinationId, sortOrder) => ({ quotationId, destinationId, sortOrder })),
+  });
+}
+
 export async function createQuotation(input: QuotationCreate) {
   const lead = await findOrCreateLeadForQuotation(input.customer, input.destinationId, input.source);
 
@@ -317,6 +411,7 @@ export async function createQuotation(input: QuotationCreate) {
         ...quotationScalarData(input),
       } as Prisma.QuotationUncheckedCreateInput,
     });
+    await syncQuotationDestinations(tx, quotation.id, input.destinationId, input.destinationIds ?? []);
     if (input.items.length > 0) {
       await tx.quotationItem.createMany({
         data: input.items.map((item, i) => ({
@@ -370,7 +465,13 @@ export async function updateQuotation(id: string, input: QuotationUpdate) {
     "quotationService.updateQuotation",
     () =>
       prisma.$transaction(async (tx) => {
-        await tx.quotation.update({ where: { id }, data: quotationScalarData(input) });
+        const updated = await tx.quotation.update({ where: { id }, data: quotationScalarData(input), select: { destinationId: true } });
+        if (input.destinationId !== undefined || input.destinationIds !== undefined) {
+          const ids =
+            input.destinationIds ??
+            (await tx.quotationDestination.findMany({ where: { quotationId: id }, orderBy: DESTINATIONS_ORDER, select: { destinationId: true } })).map((d) => d.destinationId);
+          await syncQuotationDestinations(tx, id, updated.destinationId, ids);
+        }
         if (input.items) {
           await tx.quotationItem.deleteMany({ where: { quotationId: id } });
           if (input.items.length > 0) {
@@ -409,7 +510,10 @@ export async function removeQuotation(id: string) {
 }
 
 export async function duplicateQuotation(id: string) {
-  const source = await prisma.quotation.findUniqueOrThrow({ where: { id }, include: { items: true } });
+  const source = await prisma.quotation.findUniqueOrThrow({
+    where: { id },
+    include: { items: true, destinations: { orderBy: DESTINATIONS_ORDER, select: { destinationId: true } } },
+  });
   return prisma.$transaction(async (tx) => {
     const copy = await tx.quotation.create({
       data: {
@@ -440,6 +544,7 @@ export async function duplicateQuotation(id: string) {
         includeChildCosting: source.includeChildCosting,
       },
     });
+    await syncQuotationDestinations(tx, copy.id, source.destinationId, source.destinations.map((d) => d.destinationId));
     if (source.items.length > 0) {
       await tx.quotationItem.createMany({
         data: source.items.map((item) => ({
@@ -484,6 +589,12 @@ export async function markQuotationSent(id: string) {
 export async function markPdfGenerated(id: string) {
   const quotation = await prisma.quotation.update({ where: { id }, data: { pdfGeneratedAt: new Date() } });
   return quotation.pdfGeneratedAt as Date;
+}
+
+/** "Darjeeling", "Darjeeling & Gangtok", "Darjeeling, Gangtok & Pelling". */
+function joinDestinationNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 }
 
 function textToLines(text: string): string[] {
@@ -619,6 +730,14 @@ export async function buildPublicQuoteData(quotation: NonNullable<Awaited<Return
     if (exclusionLines.length === 0) exclusionLines = textToLines(campaign.exclusionsText || "");
   }
 
+  // Rows saved before multi-destination support may have no QuotationDestination entries yet.
+  const tripDestinations = quotation.destinations.length > 0 ? quotation.destinations.map((d) => d.destination) : [quotation.destination];
+  const notedDestinations = tripDestinations.filter((d) => d.importantNotes?.trim());
+  const importantNotes =
+    notedDestinations.length > 1
+      ? notedDestinations.map((d) => `${d.name}\n${d.importantNotes?.trim()}`).join("\n\n")
+      : notedDestinations[0]?.importantNotes?.trim() || null;
+
   const days = quotation.days ?? campaign?.days ?? null;
   const nights = quotation.nights ?? campaign?.nights ?? null;
   const travelStartDate = quotation.travelDate ?? quotation.lead.travelDate ?? null;
@@ -634,9 +753,9 @@ export async function buildPublicQuoteData(quotation: NonNullable<Awaited<Return
   return {
     quoteCode: trackingCode(quotation.lead.seq),
     customerName: quotation.lead.customerName,
-    destinationName: quotation.destination.name,
+    destinationName: joinDestinationNames(tripDestinations.map((d) => d.name)),
     packageName: campaign?.name ?? null,
-    importantNotes: quotation.destination.importantNotes || null,
+    importantNotes,
     heroImage,
     departureDate: quotation.departureDate ? quotation.departureDate.toLocaleDateString("en-IN") : null,
     travelDate: travelStartDate ? travelStartDate.toLocaleDateString("en-IN") : null,

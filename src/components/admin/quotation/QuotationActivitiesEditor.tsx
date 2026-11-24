@@ -29,20 +29,23 @@ type CatalogState = "idle" | "loading" | "loaded" | "error";
 interface QuotationActivitiesEditorProps {
   activities: QuotationActivityItem[];
   onChange: (activities: QuotationActivityItem[]) => void;
-  /** Quotation's selected destination — the activity dropdown is scoped to Activity Master rows for this destination. */
-  destinationId?: string;
+  /** Quotation's selected destinations — the activity dropdown is scoped to Activity Master rows for these destinations. */
+  destinationIds?: string[];
   /** Trip's travel start/end dates (YYYY-MM-DD) — each activity date must fall within this range. */
   minDate?: string;
   maxDate?: string;
 }
 
-export default function QuotationActivitiesEditor({ activities, onChange, destinationId, minDate, maxDate }: QuotationActivitiesEditorProps) {
+export default function QuotationActivitiesEditor({ activities, onChange, destinationIds = [], minDate, maxDate }: QuotationActivitiesEditorProps) {
   const { notify } = useToast();
   const [catalog, setCatalog] = useState<AdminActivity[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogState>("idle");
+  const hasDestination = destinationIds.length > 0;
+  const multiDestination = destinationIds.length > 1;
+  const destinationKey = destinationIds.join(",");
 
   useEffect(() => {
-    if (!destinationId) {
+    if (!destinationKey) {
       setCatalog([]);
       setCatalogState("idle");
       return;
@@ -51,15 +54,14 @@ export default function QuotationActivitiesEditor({ activities, onChange, destin
     let cancelled = false;
     setCatalogState("loading");
 
-    activitiesApi
-      .list({ pageSize: 1000, filter: { destinationId, status: "Active" } })
-      .then((res) => {
+    Promise.all(destinationKey.split(",").map((destinationId) => activitiesApi.list({ pageSize: 1000, filter: { destinationId, status: "Active" } })))
+      .then((results) => {
         if (cancelled) return;
-        if (!res.success) {
+        if (results.some((res) => !res.success)) {
           setCatalogState("error");
           return;
         }
-        setCatalog(res.data.items);
+        setCatalog(results.flatMap((res) => (res.success ? res.data.items : [])));
         setCatalogState("loaded");
       })
       .catch(() => {
@@ -69,7 +71,7 @@ export default function QuotationActivitiesEditor({ activities, onChange, destin
     return () => {
       cancelled = true;
     };
-  }, [destinationId]);
+  }, [destinationKey]);
 
   const update = (idx: number, patch: Partial<QuotationActivityItem>) => {
     const next = [...activities];
@@ -108,21 +110,21 @@ export default function QuotationActivitiesEditor({ activities, onChange, destin
   };
   const remove = (idx: number) => onChange(activities.filter((_, i) => i !== idx));
 
-  const dropdownDisabled = !destinationId || catalogState === "loading" || catalogState === "error";
-  const dropdownPlaceholder = !destinationId
+  const dropdownDisabled = !hasDestination || catalogState === "loading" || catalogState === "error";
+  const dropdownPlaceholder = !hasDestination
     ? "Select a destination first"
     : catalogState === "loading"
       ? "Loading activities…"
       : catalogState === "error"
         ? "Unable to load activities"
         : catalog.length === 0
-          ? "No activities available for this destination"
+          ? `No activities available for ${multiDestination ? "these destinations" : "this destination"}`
           : "Select an activity";
 
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <p className="text-xs text-slate-500">Activities are loaded from Activity Master for the quotation&apos;s destination.</p>
+        <p className="text-xs text-slate-500">Activities are loaded from Activity Master for the quotation&apos;s {multiDestination ? "destinations" : "destination"}.</p>
         <button type="button" onClick={add} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">
           <Plus className="w-3.5 h-3.5" /> Add Activity
         </button>
@@ -155,7 +157,9 @@ export default function QuotationActivitiesEditor({ activities, onChange, destin
                     <option value={a.activityMasterId ?? ""}>{a.name || "Selected activity"} (unavailable)</option>
                   )}
                   {catalog.map((activity) => (
-                    <option key={activity.id} value={activity.id}>{activity.name}</option>
+                    <option key={activity.id} value={activity.id}>
+                      {multiDestination && activity.destination?.name ? `${activity.name} — ${activity.destination.name}` : activity.name}
+                    </option>
                   ))}
                 </select>
               </Field>

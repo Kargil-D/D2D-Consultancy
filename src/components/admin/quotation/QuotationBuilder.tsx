@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import UserSearchSelect from "@/components/admin/ui/UserSearchSelect";
+import DestinationMultiSelect from "@/components/admin/ui/DestinationMultiSelect";
 import {
   Plus,
   Trash2,
@@ -31,6 +32,7 @@ import { Field, inputCls, selectCls, textareaCls } from "@/components/admin/ui/F
 import DateInput from "@/components/admin/ui/DateInput";
 import { useToast } from "@/components/admin/ui/Toast";
 import LoadingOverlay from "@/components/admin/ui/LoadingOverlay";
+import LockedQuotationNotice from "@/components/admin/quotation/LockedQuotationNotice";
 import ImageUpload from "@/components/admin/ui/ImageUpload";
 import {
   bookingsApi, currenciesApi, destinationsApi, hotelMasterApi, hotelsApi, itinerariesApi, leadsApi,
@@ -135,7 +137,8 @@ function reconcileItems(
 
 interface Draft {
   customer: QuotationCustomerInput;
-  destinationId: string;
+  /** Trip destinations in order — the first is the primary (sent as `destinationId`). */
+  destinationIds: string[];
   campaignId: string;
   departureDate: string;
   travelDate: string;
@@ -163,7 +166,7 @@ interface Draft {
 
 const emptyDraft = (): Draft => ({
   customer: { customerName: "", mobile: "", email: "", companyName: "" },
-  destinationId: "",
+  destinationIds: [],
   campaignId: "",
   departureDate: "",
   travelDate: "",
@@ -233,6 +236,8 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
   const [salesUsers, setSalesUsers] = useState<AdminSalesUser[]>([]);
 
   const [loading, setLoading] = useState(!!initialId);
+  /** Admin locked this quotation and the viewer isn't Admin — show the Request-unlock notice instead. */
+  const [lockedOut, setLockedOut] = useState(false);
   const [saving, setSaving] = useState(false);
   // Raw text the user is currently typing into "Margin Value (INR)" — kept separate from the
   // computed marginValue below so the field doesn't snap back to a recomputed number (0 whenever
@@ -274,15 +279,23 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
     setDraft((d) => ({ ...d, items: reconcileItems(d.items, d.hotelOptions, d.transfers, d.activities, currencies) }));
   }, [draft.hotelOptions, draft.transfers, draft.activities, currencies]);
 
+  // Itinerary templates from every selected destination (each Campaign belongs to exactly one).
+  const destinationKey = draft.destinationIds.join(",");
   useEffect(() => {
-    if (!draft.destinationId) {
+    if (draft.destinationIds.length === 0) {
       setCampaigns([]);
       return;
     }
-    packagesApi.options(draft.destinationId).then((res) => {
-      if (res.success) setCampaigns(res.data);
+    let cancelled = false;
+    Promise.all(draft.destinationIds.map((destId) => packagesApi.options(destId))).then((results) => {
+      if (cancelled) return;
+      setCampaigns(results.flatMap((res) => (res.success ? res.data : [])));
     });
-  }, [draft.destinationId]);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- destinationKey is the stable form of draft.destinationIds
+  }, [destinationKey]);
 
   // Prefill from ?leadId= when arriving from a Lead's "Create Quotation" button.
   useEffect(() => {
@@ -298,7 +311,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
             email: res.data.email ?? "",
             companyName: res.data.companyName ?? "",
           },
-          destinationId: res.data.destinationId,
+          destinationIds: res.data.destinationId ? [res.data.destinationId] : [],
           source: res.data.source,
           travelDate: res.data.travelDate ? res.data.travelDate.slice(0, 10) : "",
           adults: res.data.adults ?? 1,
@@ -322,7 +335,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
             email: q.lead?.email ?? "",
             companyName: q.lead?.companyName ?? "",
           },
-          destinationId: q.destinationId,
+          destinationIds: q.destinations?.length ? q.destinations.map((d) => d.destinationId) : [q.destinationId],
           campaignId: q.campaignId ?? "",
           departureDate: q.departureDate ? q.departureDate.slice(0, 10) : "",
           travelDate: q.travelDate ? q.travelDate.slice(0, 10) : "",
@@ -352,6 +365,8 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
         setPdfGeneratedAt(q.pdfGeneratedAt ? new Date(q.pdfGeneratedAt) : null);
         setLastUpdated(q.updatedDate);
         setExistingBookingId(q.bookings && q.bookings.length > 0 ? q.bookings[0].id : null);
+      } else if (res.locked) {
+        setLockedOut(true);
       } else {
         notify(res.message || "Unable to load quotation", "error");
       }
@@ -520,7 +535,8 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
     const length = tripLengthFromDates(d.travelDate, d.travelEndDate);
     return {
       customer: d.customer,
-      destinationId: d.destinationId,
+      destinationId: d.destinationIds[0],
+      destinationIds: d.destinationIds,
       campaignId: d.campaignId || null,
       departureDate: d.departureDate || null,
       travelDate: d.travelDate || null,
@@ -573,7 +589,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
   const canSaveStep1 =
     !!draft.customer.customerName.trim() &&
     !!draft.customer.mobile.trim() &&
-    !!draft.destinationId &&
+    draft.destinationIds.length > 0 &&
     !!draft.travelDate &&
     !!draft.travelEndDate;
 
@@ -714,7 +730,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
       const bookingRes = await bookingsApi.create({
         leadId: saved.leadId,
         quotationId: saved.id,
-        destinationId: draft.destinationId,
+        destinationId: draft.destinationIds[0],
         // Booking's travelDate is the departure date (BookingDetail labels it "Dept:"), matching resolveQuotationChange.
         travelDate: draft.departureDate || draft.travelDate || null,
         totalAmount: sellingPrice,
@@ -837,6 +853,8 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
       </div>
     );
   }
+
+  if (lockedOut && initialId) return <LockedQuotationNotice quotationId={initialId} />;
 
   return (
     <div className="relative grid grid-cols-1 lg:grid-cols-[220px_1fr_260px] gap-6">
@@ -998,13 +1016,18 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 mb-3">Trip Information</h3>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <Field label="Destination" required className="md:col-span-2">
-                      <select className={selectCls} value={draft.destinationId} onChange={(e) => patch({ destinationId: e.target.value, campaignId: "" })}>
-                        <option value="">Select destination</option>
-                        {destinations.map((d) => (
-                          <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                      </select>
+                    <Field label="Destinations" required hint="Add one or more — the first is the primary destination" className="md:col-span-2">
+                      <DestinationMultiSelect
+                        destinations={destinations}
+                        value={draft.destinationIds}
+                        onChange={(destinationIds) =>
+                          // The chosen template belongs to one destination — only drop it when a destination is removed.
+                          patch({
+                            destinationIds,
+                            ...(draft.destinationIds.some((d) => !destinationIds.includes(d)) && { campaignId: "" }),
+                          })
+                        }
+                      />
                     </Field>
                     <Field label="Departure Date" hint="Optional — when the customer leaves home" className="md:col-span-2">
                       <DateInput
@@ -1121,7 +1144,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
                           if (campaignId && draft.itineraryDays.length === 0) patch({ itineraryDays: [newQuotationDay(1)] });
                           await applyTemplate(campaignId);
                         }}
-                        disabled={!draft.destinationId || applyingTemplate}
+                        disabled={draft.destinationIds.length === 0 || applyingTemplate}
                       >
                         <option value="">Select template</option>
                         {campaigns.map((c) => (
@@ -1144,7 +1167,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
               <QuotationHotelOptionsEditor
                 options={draft.hotelOptions}
                 onChange={(hotelOptions) => patch({ hotelOptions })}
-                destinationId={draft.destinationId}
+                destinationIds={draft.destinationIds}
                 minDate={draft.travelDate}
                 maxDate={draft.travelEndDate}
               />
@@ -1163,7 +1186,7 @@ export default function QuotationBuilder({ id: initialId }: QuotationBuilderProp
               <QuotationActivitiesEditor
                 activities={draft.activities}
                 onChange={(activities) => patch({ activities })}
-                destinationId={draft.destinationId}
+                destinationIds={draft.destinationIds}
                 minDate={draft.travelDate}
                 maxDate={draft.travelEndDate}
               />

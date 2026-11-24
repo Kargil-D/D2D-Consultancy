@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, LogOut, UserCog, CalendarDays, Wallet, Bell, IndianRupee, Plane } from "lucide-react";
+import { ExternalLink, LogOut, UserCog, CalendarDays, Wallet, Bell, IndianRupee, Plane, Lock } from "lucide-react";
 import Logo from "@/components/common/Logo";
 import { ToastProvider } from "@/components/admin/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { notificationsApi } from "@/lib/adminApi";
-import type { AdminSupplierPaymentDueNotification, AdminCustomerDepartureDueNotification } from "@/types/admin";
+import type { AdminSupplierPaymentDueNotification, AdminCustomerDepartureDueNotification, AdminQuotationUnlockRequestNotification } from "@/types/admin";
 import { formatINR } from "@/utils/format";
 
 interface AdminShellProps {
@@ -22,18 +22,22 @@ export default function AdminShell({ children, title }: AdminShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [supplierPaymentsDue, setSupplierPaymentsDue] = useState<AdminSupplierPaymentDueNotification[]>([]);
   const [customerDeparturesDue, setCustomerDeparturesDue] = useState<AdminCustomerDepartureDueNotification[]>([]);
+  const [unlockRequests, setUnlockRequests] = useState<AdminQuotationUnlockRequestNotification[]>([]);
 
   const isAdmin = user?.roles.includes("admin") ?? false;
   // Departure alerts aren't master-only cost data — anyone who can already see travel dates on
   // the booking header (Bookings module view) gets them; Admin always has this via the matrix bypass.
   const canViewBookings = user?.permissions?.["Bookings"]?.canView ?? false;
   const initial = user?.name?.trim()?.[0]?.toUpperCase() ?? "?";
-  const notificationCount = supplierPaymentsDue.length + customerDeparturesDue.length;
+  const notificationCount = supplierPaymentsDue.length + customerDeparturesDue.length + unlockRequests.length;
 
   const fetchNotifications = () => {
     if (isAdmin) {
       notificationsApi.supplierPaymentsDue().then((res) => {
         if (res.success && res.data) setSupplierPaymentsDue(res.data);
+      });
+      notificationsApi.quotationUnlockRequests().then((res) => {
+        if (res.success && res.data) setUnlockRequests(res.data);
       });
     }
     if (canViewBookings) {
@@ -156,6 +160,37 @@ export default function AdminShell({ children, title }: AdminShellProps) {
                               })}
                             </div>
                           )}
+                        </div>
+                      )}
+                      {isAdmin && unlockRequests.length > 0 && (
+                        <div className="border-b border-slate-100">
+                          <div className="flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                            <Lock className="w-3.5 h-3.5" /> Quotation Unlock Requests
+                          </div>
+                          <div className="max-h-64 overflow-y-auto pb-1">
+                            {unlockRequests.map((n) => (
+                              <button
+                                key={n.quotationId}
+                                type="button"
+                                onClick={() => {
+                                  setMenuOpen(false);
+                                  // The Unlock button lives on the booking; a quotation with no booking yet is opened directly.
+                                  router.push(n.bookingId ? `/admin/bookings/${n.bookingId}` : `/admin/quotations/${n.quotationId}/edit`);
+                                }}
+                                className="w-full flex items-start gap-2 px-4 py-2 text-left hover:bg-slate-50"
+                              >
+                                <Lock className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-500" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-sm text-slate-800 truncate">
+                                    {n.code} · {n.customerName}
+                                  </span>
+                                  <span className="block text-xs text-slate-500 truncate">
+                                    Requested by {n.requestedBy} · {new Date(n.requestedAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                </span>
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                       {canViewBookings && (
