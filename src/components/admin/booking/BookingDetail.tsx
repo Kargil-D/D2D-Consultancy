@@ -264,7 +264,7 @@ export default function BookingDetail({ id }: BookingDetailProps) {
       if (!res.success || !res.data) return notify(res.message || "Unable to change the quotation lock", "error");
       const lock = res.data;
       setBooking((prev) => (prev && prev.quotation ? { ...prev, quotation: { ...prev.quotation, ...lock } } : prev));
-      notify(lock.isLocked ? "Quotation locked — employees can't open it now" : "Quotation unlocked — employees can open it again", "success");
+      notify(lock.isLocked ? "Quotation frozen — employees can't open it now" : "Quotation released — employees can open it again", "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Unable to change the quotation lock", "error");
     } finally {
@@ -1005,13 +1005,13 @@ export default function BookingDetail({ id }: BookingDetailProps) {
               type="button"
               onClick={toggleQuotationLock}
               disabled={lockBusy}
-              title={quotationLocked ? `Locked${booking.quotation?.lockedBy ? ` by ${booking.quotation.lockedBy}` : ""} — click to let employees open it again` : "Stop employees opening or changing this quotation"}
+              title={quotationLocked ? `Frozen${booking.quotation?.lockedBy ? ` by ${booking.quotation.lockedBy}` : ""} — click to let employees open it again` : "Stop employees opening or changing this quotation"}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-50 ${
                 quotationLocked ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100" : "border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
               {quotationLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              {lockBusy ? "Saving…" : quotationLocked ? "Unlock Quotation" : "Lock Quotation"}
+              {lockBusy ? "Saving…" : quotationLocked ? "Release Quotation" : "Freeze Quotation"}
               {quotationLocked && booking.quotation?.unlockRequestedAt && (
                 <span className="ml-0.5 rounded-full bg-amber-600 px-1.5 py-px text-[10px] font-bold text-white" title={`Unlock requested by ${booking.quotation.unlockRequestedBy ?? "an employee"}`}>
                   Requested{booking.quotation.unlockRequestedBy ? ` · ${booking.quotation.unlockRequestedBy.split(" ")[0]}` : ""}
