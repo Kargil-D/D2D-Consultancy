@@ -30,6 +30,8 @@ const UNGATED_TILES = [
 const HOME_TILES: Record<string, { label: string; icon: typeof Boxes; href: string }> = {
   PM: { label: "PM", icon: Boxes, href: "/admin/pm" },
   Sales: { label: "Sales", icon: Users, href: "/admin/sales" },
+  // TL Review / Marketing Review live inside the Sales menu, so this permission opens the same tile.
+  "Sales Reports": { label: "Sales", icon: Users, href: "/admin/sales" },
   Bookings: { label: "Bookings", icon: CalendarCheck, href: "/admin/bookings" },
   Finance: { label: "Finance", icon: Wallet, href: "/admin/finance" },
 };
@@ -40,7 +42,8 @@ export default function AdminHomePage() {
   const permissions = user?.permissions as PermissionMap | undefined;
 
   const gatedTiles = DEPARTMENTS.filter((d) => (isAdmin || canViewDepartment(permissions, d)) && HOME_TILES[d.label])
-    .map((d) => HOME_TILES[d.label]);
+    .map((d) => HOME_TILES[d.label])
+    .filter((t, i, all) => all.findIndex((x) => x.href === t.href) === i);
 
   const rosterTile = isAdmin
     ? { label: "Roster", icon: ClipboardList, href: "/admin/roster" }

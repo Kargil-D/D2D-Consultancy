@@ -19,6 +19,7 @@ export const ADMIN_MODULES = [
   "Bookings",
   "BookingsMaster",
   "Payroll",
+  "SalesReports",
 ] as const;
 
 export const RolePermissionSchema = z.object({

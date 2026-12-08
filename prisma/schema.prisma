@@ -46,6 +46,9 @@ enum AdminModule {
   Bookings
   BookingsMaster
   Payroll
+  /// TL Review + Marketing Review (team-wide daily lead reports). A salesperson's own daily
+  /// lead update and evening report sit under Leads.
+  SalesReports
 }
 
 model Role {
@@ -106,6 +109,8 @@ model User {
   bookingsAsSupport     Booking[]      @relation("CustomerSupport")
   quotationsAsSalesExec Quotation[]    @relation("QuotationSalesExecutive")
   employee              Employee?
+  leadDailyUpdates      LeadDailyUpdate[]
+  salesDailyReports     SalesDailyReport[]
 
   @@index([roleId])
   @@map("users")
@@ -660,11 +665,82 @@ model Lead {
   quotations Quotation[]
   bookings   Booking[]
   assignmentLogs LeadAssignmentLog[]
+  dailyUpdates   LeadDailyUpdate[]
 
   @@index([destinationId])
   @@index([assignedToId])
   @@index([mobileNormalized])
   @@map("leads")
+}
+
+enum LeadCallStatus {
+  Quoted
+  FollowUp
+  NotReachable
+  Converted
+  NotInterested
+}
+
+enum LeadQuality {
+  Hot
+  Warm
+  Cold
+}
+
+/// A salesperson's end-of-call update on one lead for one India-time day ("My Leads Today").
+/// One row per (lead, user, day) — re-saving the same day overwrites it. Feeds the Evening
+/// Report, TL Review and Marketing Review counts, which are always computed live from these rows.
+model LeadDailyUpdate {
+  id               String         @id @default(uuid())
+  leadId           String
+  lead             Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User           @relation(fields: [userId], references: [id])
+  date             DateTime       @db.Date
+  callStatus       LeadCallStatus
+  quality          LeadQuality
+  quotationSent    Boolean        @default(false)
+  /// "YYYY-MM"
+  travelMonth      String?
+  budgetPerPerson  Int?
+  nextFollowUpDate DateTime?      @db.Date
+  remarks          String
+
+  createdDate DateTime @default(now())
+  updatedDate DateTime @updatedAt
+
+  @@unique([leadId, userId, date])
+  @@index([userId, date])
+  @@index([date])
+  @@map("lead_daily_updates")
+}
+
+/// A salesperson's submitted Evening Report for one India-time day — just the free-text remarks;
+/// the numbers are computed from LeadDailyUpdate. Re-submitting the same day overwrites it.
+model SalesDailyReport {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  date        DateTime @db.Date
+  remarks     String
+  submittedAt DateTime @default(now())
+  updatedDate DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([date])
+  @@map("sales_daily_reports")
+}
+
+/// The TL's sign-off on one day's team report. reviewedBy is a plain name snapshot (same as
+/// EmployeeAuditLog.performedBy) so the record survives the reviewer's account being removed.
+model SalesDayReview {
+  id         String   @id @default(uuid())
+  date       DateTime @unique @db.Date
+  comments   String   @default("")
+  reviewedBy String
+  reviewedAt DateTime
+
+  @@map("sales_day_reviews")
 }
 
 enum LeadType {

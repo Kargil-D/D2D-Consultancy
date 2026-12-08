@@ -44,6 +44,9 @@ export const DEPARTMENTS: Department[] = [
       { module: "HotelMaster", actions: FULL_CRUD },
     ],
   },
+  // TL Review + Marketing Review — its own row so granting "Sales" doesn't hand every salesperson
+  // the team-wide reports. View = see them; Edit = mark a day as reviewed. Lives under the Sales menu.
+  { label: "Sales Reports", modules: [{ module: "SalesReports", actions: ["canView", "canEdit"] }] },
   { label: "Bookings", modules: [{ module: "Bookings", actions: FULL_CRUD }] },
   { label: "Bookings Master", modules: [{ module: "BookingsMaster", actions: FULL_CRUD }] },
   { label: "Finance", modules: [{ module: "CurrencyMaster", actions: FULL_CRUD }] },

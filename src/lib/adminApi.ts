@@ -11,6 +11,11 @@
 
 import { upload } from "@vercel/blob/client";
 import type {
+  AdminEveningReport,
+  AdminLeadDailyUpdatePayload,
+  AdminMarketingReview,
+  AdminMyLeadsToday,
+  AdminTeamReview,
   AdminPaymentLink,
   GatewayPaymentStatus,
   PaymentLinkBookingOption,
@@ -1232,5 +1237,49 @@ export const paymentLinksApi = {
   refresh: async (id: string): Promise<ApiResponse<AdminPaymentLink | null>> => {
     const res = await adminFetch(`/api/admin/payment-links/${id}/refresh`, { method: "POST" });
     return (await res.json()) as ApiResponse<AdminPaymentLink | null>;
+  },
+};
+
+/** Daily lead reports under the Sales menu — see src/services/salesReportService.ts. */
+export const salesReportsApi = {
+  myLeads: async (): Promise<ApiResponse<AdminMyLeadsToday>> => {
+    const res = await adminFetch("/api/admin/sales-reports/my-leads");
+    return (await res.json()) as ApiResponse<AdminMyLeadsToday>;
+  },
+  saveLeadUpdate: async (leadId: string, payload: AdminLeadDailyUpdatePayload): Promise<ApiResponse<unknown>> => {
+    const res = await adminFetch(`/api/admin/sales-reports/my-leads/${leadId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+      headers: { "Content-Type": "application/json" },
+    });
+    return (await res.json()) as ApiResponse<unknown>;
+  },
+  evening: async (date?: string): Promise<ApiResponse<AdminEveningReport>> => {
+    const res = await adminFetch(`/api/admin/sales-reports/evening${date ? `?date=${encodeURIComponent(date)}` : ""}`);
+    return (await res.json()) as ApiResponse<AdminEveningReport>;
+  },
+  submitEvening: async (remarks: string): Promise<ApiResponse<AdminEveningReport>> => {
+    const res = await adminFetch("/api/admin/sales-reports/evening", {
+      method: "POST",
+      body: JSON.stringify({ remarks }),
+      headers: { "Content-Type": "application/json" },
+    });
+    return (await res.json()) as ApiResponse<AdminEveningReport>;
+  },
+  team: async (date?: string): Promise<ApiResponse<AdminTeamReview>> => {
+    const res = await adminFetch(`/api/admin/sales-reports/team${date ? `?date=${encodeURIComponent(date)}` : ""}`);
+    return (await res.json()) as ApiResponse<AdminTeamReview>;
+  },
+  markReviewed: async (date: string, comments: string): Promise<ApiResponse<AdminTeamReview>> => {
+    const res = await adminFetch("/api/admin/sales-reports/team", {
+      method: "POST",
+      body: JSON.stringify({ date, comments }),
+      headers: { "Content-Type": "application/json" },
+    });
+    return (await res.json()) as ApiResponse<AdminTeamReview>;
+  },
+  marketing: async (date?: string): Promise<ApiResponse<AdminMarketingReview>> => {
+    const res = await adminFetch(`/api/admin/sales-reports/marketing${date ? `?date=${encodeURIComponent(date)}` : ""}`);
+    return (await res.json()) as ApiResponse<AdminMarketingReview>;
   },
 };

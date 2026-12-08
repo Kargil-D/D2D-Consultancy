@@ -420,7 +420,8 @@ export type AdminModule =
   | "Quotations"
   | "Bookings"
   | "BookingsMaster"
-  | "Payroll";
+  | "Payroll"
+  | "SalesReports";
 
 export interface AdminRolePermission {
   module: AdminModule;
@@ -522,7 +523,8 @@ export interface AdminEnquiryConfig extends AuditColumns {
 /* -------------------------------------------------------------------------- */
 export type LeadSource = "Website" | "MetaAds" | "GoogleAds" | "SEO" | "WhatsApp" | "Referral" | "Manual";
 export type LeadStatus = "New" | "Contacted" | "FollowUp" | "QuotationSent" | "PaymentPending" | "Won" | "Lost";
-/** Staff-set label on a lead — separate from LeadStatus and never changed automatically. */
+/** Staff-set label on a lead — separate from LeadStatus. Set from the lead form, and by a saved
+ * Daily Lead Update (its Hot/Warm/Cold quality); never changed by status transitions. */
 export type LeadType = "Hot" | "Warm" | "Cold" | "QuotationSent" | "Won";
 
 export interface AdminLeadActivity {
@@ -1305,4 +1307,92 @@ export interface PaymentLinkCreatePayload {
   description: string;
   paymentMethods: PaymentLinkMethod[];
   sendEmail: boolean;
+}
+
+/* Daily lead reports — My Leads Today / Evening Report / TL Review / Marketing Review.
+ * See src/services/salesReportService.ts. All dates are India-time yyyy-mm-dd days. */
+export type LeadCallStatus = "Quoted" | "FollowUp" | "NotReachable" | "Converted" | "NotInterested";
+export type LeadQuality = "Hot" | "Warm" | "Cold";
+
+export interface AdminLeadDailyUpdate {
+  callStatus: LeadCallStatus;
+  quality: LeadQuality;
+  quotationSent: boolean;
+  /** "YYYY-MM" */
+  travelMonth: string | null;
+  budgetPerPerson: number | null;
+  nextFollowUpDate: string | null;
+  remarks: string;
+  updatedDate: string;
+}
+
+export interface AdminLeadDailyUpdatePayload {
+  callStatus: LeadCallStatus | "";
+  quality: LeadQuality | "";
+  quotationSent: boolean;
+  travelMonth: string;
+  budgetPerPerson: string;
+  nextFollowUpDate: string;
+  remarks: string;
+}
+
+export interface AdminMyLeadRow {
+  id: string;
+  code: string;
+  customerName: string;
+  mobile: string;
+  source: LeadSource;
+  status: LeadStatus;
+  destinationName: string;
+  /** Report group — the destination name, or "Domestic" for every domestic destination. */
+  group: string;
+  travelDate: string | null;
+  update: AdminLeadDailyUpdate | null;
+}
+
+export interface AdminMyLeadsToday {
+  date: string;
+  leads: AdminMyLeadRow[];
+}
+
+export interface SalesReportCounts {
+  attended: number;
+  hot: number;
+  warm: number;
+  cold: number;
+  quotationSent: number;
+}
+
+export interface SalesReportGroupRow extends SalesReportCounts {
+  group: string;
+}
+
+export interface AdminEveningReport {
+  date: string;
+  userName: string;
+  totals: SalesReportCounts;
+  byGroup: SalesReportGroupRow[];
+  report: { remarks: string; submittedAt: string } | null;
+}
+
+export interface AdminTeamReviewRow extends SalesReportCounts {
+  userId: string;
+  name: string;
+  /** The salesperson's evening report remarks; null if they haven't submitted that day. */
+  remarks: string | null;
+  submittedAt: string | null;
+}
+
+export interface AdminTeamReview {
+  date: string;
+  rows: AdminTeamReviewRow[];
+  totals: SalesReportCounts;
+  review: { comments: string; reviewedBy: string; reviewedAt: string } | null;
+}
+
+export interface AdminMarketingReview {
+  date: string;
+  days: (SalesReportCounts & { date: string })[];
+  byGroup: SalesReportGroupRow[];
+  totals: SalesReportCounts;
 }

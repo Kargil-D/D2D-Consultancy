@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Users, FileText, BedDouble, CreditCard } from "lucide-react";
+import { Users, FileText, BedDouble, CreditCard, PhoneCall, ClipboardCheck, BarChart3 } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import Breadcrumb from "@/components/admin/ui/Breadcrumb";
 import DepartmentTiles from "@/components/admin/DepartmentTiles";
@@ -16,6 +16,11 @@ const SALES_TILES: { label: string; icon: typeof Users; href: string; module: Ad
   { label: "Hotel Master", icon: BedDouble, href: "/admin/hotel-master", module: "HotelMaster" },
   // Online payment links (Omniware). API access is Leads OR Bookings — see /api/admin/payment-links.
   { label: "Payments", icon: CreditCard, href: "/admin/payments", module: "Leads" },
+  // Daily lead reports — the salesperson's own update + evening report sit under Leads; the
+  // team-wide TL / Marketing reviews need the separate Sales Reports permission.
+  { label: "My Leads Today", icon: PhoneCall, href: "/admin/sales/daily-update", module: "Leads" },
+  { label: "TL Review", icon: ClipboardCheck, href: "/admin/sales/tl-review", module: "SalesReports" },
+  { label: "Marketing Review", icon: BarChart3, href: "/admin/sales/marketing-review", module: "SalesReports" },
 ];
 
 export default function AdminSalesPage() {
