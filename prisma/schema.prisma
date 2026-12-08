@@ -1028,6 +1028,7 @@ model Booking {
   costSheet        BookingCostSheetEntry[]
   customerPayments BookingCustomerPayment[]
   supplierPayments BookingSupplierPayment[]
+  gatewayTransactions PaymentGatewayTransaction[]
   timeline         BookingTimelineEvent[]
   notes            BookingNote[]
   emailDrafts      BookingEmailDraft[]
@@ -1266,9 +1267,66 @@ model BookingCustomerPayment {
   referenceImageUrl    String?
   remarks              String?
   createdDate          DateTime    @default(now())
+  /// Set when this payment was recorded automatically from a successful online (Omniware) payment.
+  gatewayTransaction   PaymentGatewayTransaction?
 
   @@index([bookingId])
   @@map("booking_customer_payments")
+}
+
+enum GatewayPaymentStatus {
+  Pending
+  Success
+  Failed
+  Cancelled
+  Expired
+}
+
+enum GatewayPaymentSource {
+  Customer
+  Staff
+}
+
+/// One Omniware payment link (see src/services/paymentGatewayService.ts), optionally tied to a Booking.
+/// On a verified success against a booking it creates exactly one BookingCustomerPayment (customerPaymentId)
+/// — that row is what every balance/receipt calculation reads, so online and manually-recorded payments
+/// stay one ledger. Links with no booking are ad-hoc advances: they're tracked here only.
+model PaymentGatewayTransaction {
+  id                    String                  @id @default(uuid())
+  bookingId             String?
+  booking               Booking?                @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  /// Our merchant reference sent to Omniware as order_id (unique per attempt, max 30 chars).
+  orderId               String                  @unique
+  amount                Int
+  description           String
+  /// Omniware payment_options codes offered on the hosted page, e.g. ["upi","cc","nb"].
+  paymentMethods        String[]
+  customerName          String
+  customerPhone         String
+  customerEmail         String
+  customerCity          String
+  customerZip           String
+  status                GatewayPaymentStatus    @default(Pending)
+  source                GatewayPaymentSource
+  createdByName         String?
+  lastEmailedAt         DateTime?
+  gatewayUuid           String?
+  paymentUrl            String?
+  expiresAt             DateTime?
+  gatewayTransactionId  String?
+  gatewayPaymentMode    String?
+  gatewayPaymentChannel String?
+  responseCode          Int?
+  responseMessage       String?
+  /// Last hash-verified payload received from Omniware (return URL / webhook), kept for reconciliation.
+  rawResponse           Json?
+  customerPaymentId     String?                 @unique
+  customerPayment       BookingCustomerPayment? @relation(fields: [customerPaymentId], references: [id], onDelete: SetNull)
+  createdDate           DateTime                @default(now())
+  updatedDate           DateTime                @updatedAt
+
+  @@index([bookingId])
+  @@map("payment_gateway_transactions")
 }
 
 /// FRD §10 — Supplier Payment

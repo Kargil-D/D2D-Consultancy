@@ -83,8 +83,6 @@ export async function getDashboardOverview(includeEmployeePerformance: boolean) 
     destinationCounts,
     bookingStatusCounts,
     followUpLeads,
-    recentLeadActivity,
-    recentBookingActivity,
   ] = await Promise.all([
     prisma.lead.count({ where: { isDeleted: false, createdDate: { gte: trend.start, lt: trend.end } } }),
     prisma.lead.count({ where: { isDeleted: false, createdDate: { gte: trend.priorStart, lt: trend.priorEnd } } }),
@@ -107,16 +105,6 @@ export async function getDashboardOverview(includeEmployeePerformance: boolean) 
       include: { destination: { select: { name: true } } },
       orderBy: { updatedDate: "asc" },
       take: 5,
-    }),
-    prisma.leadActivity.findMany({
-      include: { lead: { select: { customerName: true } } },
-      orderBy: { createdDate: "desc" },
-      take: 8,
-    }),
-    prisma.bookingTimelineEvent.findMany({
-      include: { booking: { select: { seq: true, lead: { select: { customerName: true } } } } },
-      orderBy: { createdDate: "desc" },
-      take: 8,
     }),
   ]);
 
@@ -197,27 +185,6 @@ export async function getDashboardOverview(includeEmployeePerformance: boolean) 
       .slice(0, 8);
   }
 
-  // Merges two separate audit-trail tables (Lead + Booking each log their own timeline; there's
-  // no unified events table) into one feed, tagged so the UI can pick an icon per kind.
-  const recentActivity = [
-    ...recentLeadActivity.map((a) => ({
-      id: a.id,
-      kind: "lead" as const,
-      message: a.message,
-      context: a.lead.customerName,
-      createdDate: a.createdDate.toISOString(),
-    })),
-    ...recentBookingActivity.map((a) => ({
-      id: a.id,
-      kind: "booking" as const,
-      message: a.message,
-      context: a.booking.lead.customerName,
-      createdDate: a.createdDate.toISOString(),
-    })),
-  ]
-    .sort((a, b) => new Date(b.createdDate).getTime() - new Date(a.createdDate).getTime())
-    .slice(0, 8);
-
   return {
     kpis: {
       leads: { value: leadsThisPeriod, changePct: pctChange(leadsThisPeriod, leadsPriorPeriod) },
@@ -257,7 +224,6 @@ export async function getDashboardOverview(includeEmployeePerformance: boolean) 
       mobile: l.mobile,
       updatedDate: l.updatedDate.toISOString(),
     })),
-    recentActivity,
   };
 }
 

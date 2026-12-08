@@ -23,6 +23,8 @@ import BookingVisasEditor from "@/components/admin/booking/BookingVisasEditor";
 import BookingInsurancesEditor from "@/components/admin/booking/BookingInsurancesEditor";
 import BookingCostSheet from "@/components/admin/booking/BookingCostSheet";
 import BookingPayments from "@/components/admin/booking/BookingPayments";
+import PaymentLinkDrawer from "@/components/admin/payments/PaymentLinkDrawer";
+import PaymentLinkReadyDrawer from "@/components/admin/payments/PaymentLinkReadyDrawer";
 import SupplierPayments from "@/components/admin/booking/SupplierPayments";
 import BookingDocumentsTab from "@/components/admin/booking/BookingDocumentsTab";
 import DocumentUpload from "@/components/admin/booking/DocumentUpload";
@@ -41,7 +43,7 @@ import { trackingCode } from "@/lib/idCodes";
 import type {
   AdminBooking, AdminBookingActivity, AdminBookingFlight, AdminBookingHotel, AdminBookingInsurance,
   AdminBookingPassenger, AdminBookingTransfer, AdminBookingVisa, AdminBookingQuotation, AdminSalesUser, BookingDocumentType, BookingStatus,
-  CostSheetStatus, PaymentMode, SettlementStatus,
+  CostSheetStatus, PaymentMode, SettlementStatus, AdminPaymentLink,
 } from "@/types/admin";
 
 interface BookingDetailProps {
@@ -96,6 +98,8 @@ export default function BookingDetail({ id }: BookingDetailProps) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [resolvingQuotation, setResolvingQuotation] = useState(false);
   const [tab, setTab] = useState<TabKey>("costsheet");
+  const [creatingPaymentLink, setCreatingPaymentLink] = useState(false);
+  const [viewingPaymentLink, setViewingPaymentLink] = useState<AdminPaymentLink | null>(null);
 
   const [dmcName, setDmcName] = useState("");
   const [dmcEmailSentDate, setDmcEmailSentDate] = useState("");
@@ -1337,7 +1341,31 @@ export default function BookingDetail({ id }: BookingDetailProps) {
               onAddCustomerPayment={addCustomerPayment}
               onRemoveCustomerPayment={removeCustomerPayment}
               totalPrice={totalPrice}
+              onCreatePaymentLink={booking.status !== "Cancelled" && booking.lead ? () => setCreatingPaymentLink(true) : undefined}
             />
+          )}
+          {tab === "payments" && booking.lead && (
+            <>
+              <PaymentLinkDrawer
+                open={creatingPaymentLink}
+                onClose={() => setCreatingPaymentLink(false)}
+                initialBooking={{ id: booking.id, code: trackingCode(booking.lead.seq) }}
+                onCreated={(link, emailError) => {
+                  setCreatingPaymentLink(false);
+                  setViewingPaymentLink(link);
+                  notify(emailError ?? "Payment link created", emailError ? "error" : "success");
+                  reload();
+                }}
+              />
+              <PaymentLinkReadyDrawer
+                link={viewingPaymentLink}
+                onClose={() => setViewingPaymentLink(null)}
+                onChanged={(link) => {
+                  setViewingPaymentLink(link);
+                  reload();
+                }}
+              />
+            </>
           )}
           {tab === "supplierpayments" && canViewMaster && (
             <SupplierPayments

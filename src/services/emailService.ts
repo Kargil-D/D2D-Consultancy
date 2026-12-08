@@ -126,6 +126,37 @@ export async function sendEmployeeInviteEmail(to: string, employeeName: string, 
   });
 }
 
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Omniware payment link (see paymentGatewayService.createPaymentLink) — name/description are staff-typed, so escaped. */
+export async function sendPaymentLinkEmail(
+  to: string,
+  opts: { customerName: string; amount: number; description: string; url: string; expiresAt: Date | null },
+) {
+  const transport = buildTransport();
+  const amount = `₹${new Intl.NumberFormat("en-IN").format(opts.amount)}`;
+  const expires = opts.expiresAt
+    ? opts.expiresAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })
+    : null;
+  const subject = `Payment request of ${amount} — D2D Holidays`;
+  await transport.sendMail({
+    from: senderAddress(),
+    to,
+    subject,
+    text: `Hi ${opts.customerName}, please pay ${amount} for ${opts.description} using this secure link: ${opts.url}${expires ? ` (valid until ${expires} IST)` : ""}.`,
+    html: wrapper(
+      "Payment request",
+      `<p>Hi ${escapeHtml(opts.customerName)},</p>
+       <p>Please complete your payment of <strong>${amount}</strong> for <strong>${escapeHtml(opts.description)}</strong>.</p>
+       <div style="margin:20px 0;text-align:center;">
+         <a href="${escapeHtml(opts.url)}" style="display:inline-block;padding:12px 28px;border-radius:10px;background:#0f766e;color:#fff;font-weight:700;text-decoration:none;">Pay ${amount} securely</a>
+       </div>
+       <p style="color:#64748b;">You can pay by UPI, card or net banking on our payment partner's secure page.${expires ? ` This link is valid until <strong>${expires} IST</strong>.` : ""}</p>`,
+    ),
+  });
+}
+
 export async function sendPasswordResetConfirmationEmail(to: string) {
   const transport = buildTransport();
   const subject = "Your password was changed";

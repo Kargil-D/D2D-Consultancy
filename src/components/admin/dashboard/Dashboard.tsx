@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, FileText, Briefcase, Target, IndianRupee, MapPin, UserCheck, CalendarClock, Activity, PieChart as PieChartIcon } from "lucide-react";
+import { Users, FileText, Briefcase, Target, IndianRupee, MapPin, UserCheck, CalendarClock, PieChart as PieChartIcon } from "lucide-react";
 import KpiCard from "@/components/admin/dashboard/KpiCard";
 import TrendChart from "@/components/admin/dashboard/TrendChart";
 import DonutChart from "@/components/admin/dashboard/DonutChart";
@@ -9,7 +9,6 @@ import TopDestinations from "@/components/admin/dashboard/TopDestinations";
 import EmployeePerformance from "@/components/admin/dashboard/EmployeePerformance";
 import EmployeePointsLeague from "@/components/admin/dashboard/EmployeePointsLeague";
 import BookingsByMonthChart from "@/components/admin/dashboard/BookingsByMonthChart";
-import RecentActivity from "@/components/admin/dashboard/RecentActivity";
 import FollowUps from "@/components/admin/dashboard/FollowUps";
 import { SERIES_COLOR, BOOKING_STATUS_COLOR, LEAD_SOURCE_COLOR } from "@/components/admin/dashboard/dashboardColors";
 import { useAuth } from "@/contexts/AuthContext";
@@ -116,11 +115,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Activity + Booking status + Follow-ups */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <Section title="Recent Activities" action={<Activity className="w-4 h-4 text-slate-400" />}>
-          <RecentActivity items={data.recentActivity} />
-        </Section>
+      {/* Booking status + Follow-ups */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <Section title="Booking Status" action={<PieChartIcon className="w-4 h-4 text-slate-400" />}>
           <DonutChart
             centerLabel="Total Bookings"

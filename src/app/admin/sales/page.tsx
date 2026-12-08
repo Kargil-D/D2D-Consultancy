@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Users, FileText, BedDouble } from "lucide-react";
+import { Users, FileText, BedDouble, CreditCard } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import Breadcrumb from "@/components/admin/ui/Breadcrumb";
 import DepartmentTiles from "@/components/admin/DepartmentTiles";
@@ -14,6 +14,8 @@ const SALES_TILES: { label: string; icon: typeof Users; href: string; module: Ad
   { label: "Leads", icon: Users, href: "/admin/leads", module: "Leads" },
   { label: "Quotations", icon: FileText, href: "/admin/quotations", module: "Quotations" },
   { label: "Hotel Master", icon: BedDouble, href: "/admin/hotel-master", module: "HotelMaster" },
+  // Online payment links (Omniware). API access is Leads OR Bookings — see /api/admin/payment-links.
+  { label: "Payments", icon: CreditCard, href: "/admin/payments", module: "Leads" },
 ];
 
 export default function AdminSalesPage() {

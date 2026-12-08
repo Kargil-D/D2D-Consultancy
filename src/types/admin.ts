@@ -1236,5 +1236,73 @@ export interface AdminDashboardOverview {
   bookingsByMonth: { month: string; count: number }[];
   bookingStatus: { status: BookingStatus; count: number }[];
   followUps: { id: string; customerName: string; destinationName: string; mobile: string; updatedDate: string }[];
-  recentActivity: { id: string; kind: "lead" | "booking"; message: string; context: string; createdDate: string }[];
+}
+
+/* Online payment links (Omniware) — see src/services/paymentGatewayService.ts */
+export type GatewayPaymentStatus = "Pending" | "Success" | "Failed" | "Cancelled" | "Expired";
+export type PaymentLinkMethod = "UPI" | "Card" | "NetBanking" | "Wallet";
+
+export interface AdminPaymentLink {
+  id: string;
+  bookingId: string | null;
+  bookingCode: string | null;
+  bookingDestination: string | null;
+  orderId: string;
+  amount: number;
+  description: string;
+  paymentMethods: PaymentLinkMethod[];
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerCity: string;
+  customerZip: string;
+  status: GatewayPaymentStatus;
+  source: "Customer" | "Staff";
+  createdByName: string | null;
+  lastEmailedAt: string | null;
+  paymentUrl: string | null;
+  expiresAt: string | null;
+  gatewayTransactionId: string | null;
+  gatewayPaymentMode: string | null;
+  gatewayPaymentChannel: string | null;
+  responseCode: number | null;
+  responseMessage: string | null;
+  customerPaymentId: string | null;
+  createdDate: string;
+  updatedDate: string;
+}
+
+export interface PaymentLinkSummary {
+  collectedThisMonth: number;
+  collectedThisMonthCount: number;
+  awaitingAmount: number;
+  awaitingCount: number;
+  unpaidCount: number;
+}
+
+export interface PaymentLinkBookingOption {
+  id: string;
+  code: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  destinationName: string;
+  status: string;
+  total: number | null;
+  received: number;
+  balance: number | null;
+}
+
+export interface PaymentLinkCreatePayload {
+  bookingId?: string | null;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerCity: string;
+  customerZip: string;
+  amount: number;
+  expiryInMinutes: number;
+  description: string;
+  paymentMethods: PaymentLinkMethod[];
+  sendEmail: boolean;
 }

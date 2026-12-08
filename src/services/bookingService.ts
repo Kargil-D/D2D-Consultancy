@@ -62,7 +62,7 @@ export interface ListQuery {
 /** Matches by customer name/mobile as before, plus the shared 6-digit tracking code (the
  * booking's Lead's own seq) — since every Quotation/Booking tied to that Lead shares the same
  * code, this alone finds every booking belonging to that customer's journey. */
-function bookingSearchOr(search: string): Prisma.BookingWhereInput[] {
+export function bookingSearchOr(search: string): Prisma.BookingWhereInput[] {
   const or: Prisma.BookingWhereInput[] = [
     { lead: { customerName: { contains: search, mode: "insensitive" } } },
     { lead: { mobile: { contains: search, mode: "insensitive" } } },

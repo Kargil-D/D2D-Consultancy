@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Plus, Receipt, X } from "lucide-react";
+import { Link2, Plus, Receipt, X } from "lucide-react";
 import { Field, inputCls, selectCls } from "@/components/admin/ui/Field";
 import DateInput from "@/components/admin/ui/DateInput";
 import ImageUpload from "@/components/admin/ui/ImageUpload";
@@ -16,13 +16,15 @@ interface Props {
   onRemoveCustomerPayment: (paymentId: string) => Promise<void>;
   /** Deal price + margin — the most the customer can be recorded as paying. Undefined when nothing to cap against. */
   totalPrice?: number;
+  /** Opens the online (Omniware) payment link drawer for this booking. Hidden when not provided. */
+  onCreatePaymentLink?: () => void;
 }
 
 const MODES: PaymentMode[] = ["Cash", "BankTransfer", "Card", "UPI", "Cheque", "Other"];
 const formatINR = (v: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", currencyDisplay: "code", maximumFractionDigits: 0 }).format(v);
 
-export default function BookingPayments({ customerPayments, onAddCustomerPayment, onRemoveCustomerPayment, totalPrice }: Props) {
+export default function BookingPayments({ customerPayments, onAddCustomerPayment, onRemoveCustomerPayment, totalPrice, onCreatePaymentLink }: Props) {
   const [cDate, setCDate] = useState("");
   const [cMode, setCMode] = useState<PaymentMode>("Cash");
   const [cAmount, setCAmount] = useState(0);
@@ -62,7 +64,14 @@ export default function BookingPayments({ customerPayments, onAddCustomerPayment
 
   return (
     <div>
-      <h3 className="text-sm font-bold text-slate-900 mb-3">Customer Payments</h3>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="text-sm font-bold text-slate-900">Customer Payments</h3>
+        {onCreatePaymentLink && (balance === undefined || balance > 0) && (
+          <button type="button" onClick={onCreatePaymentLink} className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100">
+            <Link2 className="w-3.5 h-3.5" /> Create payment link
+          </button>
+        )}
+      </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end mb-3">
         <Field label="Payment Date"><DateInput value={cDate} onChange={(iso) => setCDate(iso)} /></Field>
         <Field label="Payment Mode">

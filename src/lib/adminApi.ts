@@ -11,6 +11,11 @@
 
 import { upload } from "@vercel/blob/client";
 import type {
+  AdminPaymentLink,
+  GatewayPaymentStatus,
+  PaymentLinkBookingOption,
+  PaymentLinkCreatePayload,
+  PaymentLinkSummary,
   AdminActivity,
   AdminBooking,
   AdminBookingActivity,
@@ -1191,3 +1196,41 @@ export async function uploadImage(file: File): Promise<ApiResponse<{ url: string
     return { success: false, message: err instanceof Error ? err.message : "Upload failed", data: { url: "" } };
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Online payment links (Omniware)                                           */
+/* -------------------------------------------------------------------------- */
+
+export const paymentLinksApi = {
+  list: async (
+    query: { search?: string; status?: GatewayPaymentStatus | ""; page?: number; pageSize?: number } = {},
+  ): Promise<ApiResponse<Paginated<AdminPaymentLink> & { summary: PaymentLinkSummary }>> => {
+    const params = new URLSearchParams();
+    if (query.search) params.set("search", query.search);
+    if (query.status) params.set("status", query.status);
+    if (query.page) params.set("page", String(query.page));
+    if (query.pageSize) params.set("pageSize", String(query.pageSize));
+    const res = await adminFetch(`/api/admin/payment-links?${params.toString()}`);
+    return (await res.json()) as ApiResponse<Paginated<AdminPaymentLink> & { summary: PaymentLinkSummary }>;
+  },
+  bookingOptions: async (search: string): Promise<ApiResponse<PaymentLinkBookingOption[]>> => {
+    const res = await adminFetch(`/api/admin/payment-links/booking-options?search=${encodeURIComponent(search)}`);
+    return (await res.json()) as ApiResponse<PaymentLinkBookingOption[]>;
+  },
+  create: async (payload: PaymentLinkCreatePayload): Promise<ApiResponse<{ link: AdminPaymentLink; emailError: string | null } | null>> => {
+    const res = await adminFetch(`/api/admin/payment-links`, { method: "POST", body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } });
+    return (await res.json()) as ApiResponse<{ link: AdminPaymentLink; emailError: string | null } | null>;
+  },
+  resendEmail: async (id: string): Promise<ApiResponse<AdminPaymentLink | null>> => {
+    const res = await adminFetch(`/api/admin/payment-links/${id}/resend-email`, { method: "POST" });
+    return (await res.json()) as ApiResponse<AdminPaymentLink | null>;
+  },
+  cancel: async (id: string): Promise<ApiResponse<AdminPaymentLink | null>> => {
+    const res = await adminFetch(`/api/admin/payment-links/${id}/cancel`, { method: "POST" });
+    return (await res.json()) as ApiResponse<AdminPaymentLink | null>;
+  },
+  refresh: async (id: string): Promise<ApiResponse<AdminPaymentLink | null>> => {
+    const res = await adminFetch(`/api/admin/payment-links/${id}/refresh`, { method: "POST" });
+    return (await res.json()) as ApiResponse<AdminPaymentLink | null>;
+  },
+};
