@@ -63,7 +63,7 @@ export default function UserSearchSelect({ users, value, onChange, placeholder }
         onFocus={() => setOpen(true)}
       />
       {open && (
-        <div className="absolute z-10 mt-1 w-full max-h-56 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+        <div className="absolute z-10 mt-1 w-full max-h-80 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
           {filtered.length > 0 ? (
             filtered.map((u) => (
               <button

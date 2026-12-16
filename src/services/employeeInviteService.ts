@@ -64,7 +64,9 @@ export async function acceptEmployeeInvite(token: string, password: string) {
 
   const role = await prisma.role.findUniqueOrThrow({ where: { name: "Employee" } });
   const [firstName, ...rest] = invite.employee.fullName.trim().split(/\s+/);
-  const lastName = rest.join(" ") || firstName;
+  // One-word names ("Vindhiya") leave lastName empty — copying the first name in made every
+  // `${firstName} ${lastName}` display read "Vindhiya Vindhiya".
+  const lastName = rest.join(" ");
   const passwordHash = await hashPassword(password);
 
   return prisma.$transaction(async (tx) => {
